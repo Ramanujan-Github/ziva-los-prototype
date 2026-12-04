@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.ram.los.dto.CreditSummary;
 import com.ram.los.dto.SendBackRequest;
 import com.ram.los.entity.Application;
 import com.ram.los.entity.StageHistory;
@@ -20,6 +21,7 @@ import com.ram.los.entity.Track;
 import com.ram.los.repository.ApplicationRepository;
 import com.ram.los.repository.StageHistoryRepository;
 import com.ram.los.repository.TrackRepository;
+import com.ram.los.service.CreditCalc;
 import com.ram.los.service.WorkflowService;
 
 import lombok.RequiredArgsConstructor;
@@ -32,6 +34,7 @@ public class ApplicationController {
     private final ApplicationRepository appRepo;
     private final TrackRepository trackRepo;
     private final StageHistoryRepository historyRepo;
+    private final CreditCalc creditCalc;
 
     @PostMapping("/applications")
     public Application create(@RequestBody Application app) {
@@ -69,6 +72,11 @@ public class ApplicationController {
     @GetMapping("/applications/{id}/history")
     public List<StageHistory> history(@PathVariable Long id) {
         return historyRepo.findByApplicationIdOrderByActedAtAsc(id);
+    }
+        @GetMapping("/applications/{id}/credit")
+    public CreditSummary credit(@PathVariable Long id) {
+        Application a = one(id);
+        return creditCalc.summarize(a, workflow.configFor(a.getClientId()));
     }
 
     @PatchMapping("/tracks/{trackId}")

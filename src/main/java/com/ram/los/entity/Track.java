@@ -18,4 +18,5 @@ public class Track {
     private String status;      // PENDING, CLEARED, FAILED
     private LocalDateTime startedAt;
     private LocalDateTime clearedAt;
+    private String triggeredBy;  // "DEFAULT" or "RULE: cibilScore LT 650"
 }

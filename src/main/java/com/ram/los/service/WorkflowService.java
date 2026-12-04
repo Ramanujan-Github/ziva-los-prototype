@@ -1,5 +1,14 @@
 package com.ram.los.service;
 
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
 import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.config.LosProperties.StageConfig;
@@ -9,15 +18,8 @@ import com.ram.los.entity.Track;
 import com.ram.los.repository.ApplicationRepository;
 import com.ram.los.repository.StageHistoryRepository;
 import com.ram.los.repository.TrackRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Set;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +29,7 @@ public class WorkflowService {
     private final TrackRepository trackRepo;
     private final StageHistoryRepository historyRepo;
     private final LosProperties props;
+    private final RuleEngine ruleEngine;
 
     // ---------- actions ----------
 
@@ -56,7 +59,7 @@ public class WorkflowService {
         String next = stages.get(idx + 1).name();
 
         if (next.equals(cfg.gateStage())) checkTracksCleared(id);
-        if (next.equals(cfg.trackStartStage())) createTracks(id, cfg);
+        if (next.equals(cfg.trackStartStage())) createTracks(app, cfg);
 
         app.setCurrentStage(next);
         if (idx + 1 == stages.size() - 1) app.setStatus("COMPLETED");
@@ -118,21 +121,28 @@ public class WorkflowService {
             throw bad("Cannot disburse. Pending tracks: " + pending);
     }
 
-    private void createTracks(Long appId, ClientConfig cfg) {
-        if (!trackRepo.findByApplicationId(appId).isEmpty()) return; // already created (after a send-back)
-        for (String type : cfg.tracks()) {
-            Track t = new Track();
-            t.setApplicationId(appId);
-            t.setTrackType(type);
-            t.setStatus("PENDING");
-            t.setStartedAt(LocalDateTime.now());
-            trackRepo.save(t);
-        }
+        private void createTracks(Application app, ClientConfig cfg) {
+        Long appId = app.getId();
+        if (!trackRepo.findByApplicationId(appId).isEmpty()) return; // already created
+        for (String type : cfg.tracks()) saveTrack(appId, type, "DEFAULT");
+        ruleEngine.fire(app, cfg.rules()).forEach((type, reason) -> {
+            if (!cfg.tracks().contains(type)) saveTrack(appId, type, "RULE: " + reason);
+        });
+    }
+
+    private void saveTrack(Long appId, String type, String trigger) {
+        Track t = new Track();
+        t.setApplicationId(appId);
+        t.setTrackType(type);
+        t.setStatus("PENDING");
+        t.setTriggeredBy(trigger);
+        t.setStartedAt(LocalDateTime.now());
+        trackRepo.save(t);
     }
 
     // ---------- helpers ----------
 
-    private ClientConfig configFor(String clientId) {
+    public ClientConfig configFor(String clientId) {
         if (clientId == null) throw bad("clientId is required");
         ClientConfig cfg = props.clients().get(clientId.toLowerCase());
         if (cfg == null) throw bad("Unknown client: " + clientId);

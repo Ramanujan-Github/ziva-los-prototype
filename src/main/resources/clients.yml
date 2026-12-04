@@ -2,11 +2,16 @@ los:
   clients:
     nivara:
       product: HOME_LOAN
+      roi: 11.5
       track-start-stage: DOC_VERIFICATION
       gate-stage: DISBURSED
       max-foir: 0.5
       max-ltv: 0.8
-      tracks: [CAM, RCU, CREDIT_VERIF, LEGAL]
+      tracks: [CAM, RCU, LEGAL]
+      rules:
+        - { field: cibilScore, op: LT, value: "650", track: CREDIT_VERIF }
+        - { field: employmentType, op: EQ, value: SELF_EMP, track: CREDIT_VERIF }
+        - { field: loanAmount, op: GT, value: "5000000", track: CREDIT_VERIF }
       stages:
         - { name: LEAD, role: SALES }
         - { name: APPLICATION, role: SALES }
@@ -18,11 +23,14 @@ los:
         - { name: DISBURSED, role: OPS }
     varth:
       product: VEHICLE_LOAN
+      roi: 13.0
       track-start-stage: DOC_VERIFICATION
       gate-stage: DISBURSED
       max-foir: 0.6
       max-ltv: 0.9
-      tracks: [CAM, RCU, CREDIT_VERIF]
+      tracks: [CAM, RCU]
+      rules:
+        - { field: cibilScore, op: LT, value: "700", track: CREDIT_VERIF }
       stages:
         - { name: LEAD, role: SALES }
         - { name: APPLICATION, role: SALES }
