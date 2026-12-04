@@ -1,0 +1,32 @@
+los:
+  clients:
+    nivara:
+      product: HOME_LOAN
+      track-start-stage: DOC_VERIFICATION
+      gate-stage: DISBURSED
+      max-foir: 0.5
+      max-ltv: 0.8
+      tracks: [CAM, RCU, CREDIT_VERIF, LEGAL]
+      stages:
+        - { name: LEAD, role: SALES }
+        - { name: APPLICATION, role: SALES }
+        - { name: DOC_COLLECTION, role: SALES }
+        - { name: DOC_VERIFICATION, role: CREDIT }
+        - { name: CAM, role: CREDIT }
+        - { name: CREDIT_APPROVAL, role: CREDIT }
+        - { name: SANCTION, role: OPS }
+        - { name: DISBURSED, role: OPS }
+    varth:
+      product: VEHICLE_LOAN
+      track-start-stage: DOC_VERIFICATION
+      gate-stage: DISBURSED
+      max-foir: 0.6
+      max-ltv: 0.9
+      tracks: [CAM, RCU, CREDIT_VERIF]
+      stages:
+        - { name: LEAD, role: SALES }
+        - { name: APPLICATION, role: SALES }
+        - { name: DOC_VERIFICATION, role: CREDIT }
+        - { name: CREDIT_APPROVAL, role: CREDIT }
+        - { name: SANCTION, role: OPS }
+        - { name: DISBURSED, role: OPS }
