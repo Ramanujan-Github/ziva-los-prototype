@@ -9,6 +9,24 @@ services:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U los -d los"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    profiles: ["full"]            # only starts with --profile full
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      LOS_DB_URL: jdbc:postgresql://db:5432/los
+      LOS_DB_USER: los
+      LOS_DB_PASSWORD: los
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:

@@ -19,7 +19,7 @@ import java.util.List;
 
 @Slf4j
 @Component
-@Profile("dev")
+@Profile({"dev", "demo"})
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
     private static BigDecimal bd(String v) {

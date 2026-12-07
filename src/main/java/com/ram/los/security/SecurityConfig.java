@@ -35,7 +35,7 @@ public class SecurityConfig {
             .cors(Customizer.withDefaults())              // uses WebConfig's CORS rules
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
-                .requestMatchers("/auth/login",
+                .requestMatchers("/auth/login", "/actuator/health/**",
                                  "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .anyRequest().authenticated())
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter)));
