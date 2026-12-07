@@ -20,9 +20,16 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             double maxLtv,
             List<String> tracks,
             List<RuleConfig> rules,
-            List<StageConfig> stages) {}
+            List<StageConfig> stages,
+            DocumentsConfig documents) {}
 
     public record StageConfig(String name, Role role) {}
 
     public record RuleConfig(String field, RuleOp op, String value, String track) {}
+    public record DocumentsConfig(String uploadStage, String verifyStage, List<DocRequirement> required) {}
+
+    public record DocRequirement(String type, String label, Condition when) {}
+
+    /** Optional condition: the document is required only when it matches. */
+    public record Condition(String field, RuleOp op, String value) {}
 }

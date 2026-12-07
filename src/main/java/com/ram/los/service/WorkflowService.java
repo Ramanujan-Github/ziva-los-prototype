@@ -33,6 +33,7 @@ public class WorkflowService {
     private final StageHistoryRepository historyRepo;
     private final LosProperties props;
     private final RuleEngine ruleEngine;
+    private final DocumentService documentService;
 
     // ================= commands =================
 
@@ -75,6 +76,7 @@ public class WorkflowService {
         if (idx == stages.size() - 1) throw new WorkflowException("Already at final stage");
 
         String from = app.getCurrentStage();
+        documentService.checkBeforeLeaving(app, from);
         String next = stages.get(idx + 1).name();
 
         if (next.equals(cfg.gateStage())) checkTracksCleared(id);

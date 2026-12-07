@@ -22,19 +22,23 @@ main { max-width: 1150px; margin: 0 auto; padding: 24px; }
 
 /* tables */
 table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #eef0f3; font-size: 14px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #eef0f3; font-size: 14px; vertical-align: top; }
 th { background: #fafbfc; font-size: 12px; text-transform: uppercase; color: #6b7280; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover { background: #f0f5ff; }
+.nowrap { white-space: nowrap; }
 
 /* controls */
 button, .button { display: inline-block; background: #2b59c3; color: #fff; border: 1px solid #2b59c3; border-radius: 6px;
-  padding: 8px 14px; cursor: pointer; font-size: 14px; font-family: inherit; }
+  padding: 8px 14px; cursor: pointer; font-size: 14px; font-family: inherit; line-height: 1.2; }
 button:disabled { opacity: .5; cursor: default; }
 button.ghost, .button.ghost { background: transparent; color: #2b59c3; }
 button.ghost.light { color: #fff; border-color: rgba(255,255,255,.5); }
 button.danger { background: #b91c1c; border-color: #b91c1c; }
-button.small { padding: 4px 10px; font-size: 12px; margin-right: 6px; }
+button.small, .button.small { padding: 4px 10px; font-size: 12px; margin-right: 6px; }
+button.link { background: none; border: 0; padding: 0; color: #2b59c3; text-decoration: underline; font-size: 14px; text-align: left; }
+label.button { cursor: pointer; }
+.button.disabled { opacity: .5; pointer-events: none; }
 input, select { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; font-family: inherit; }
 input.invalid { border-color: #b91c1c; }
 
@@ -48,7 +52,7 @@ input.invalid { border-color: #b91c1c; }
 .muted { color: #6b7280; }
 .error { background: #fee2e2; color: #991b1b; padding: 10px 12px; border-radius: 6px; margin: 0 0 12px; }
 .hint { background: #fef3c7; color: #92400e; padding: 8px 10px; border-radius: 6px; font-size: 13px; margin: 10px 0 0; }
-.field-error { color: #b91c1c; font-size: 12px; }
+.field-error { color: #b91c1c; font-size: 12px; margin-top: 4px; }
 .ok { color: #166534; }
 .bad { color: #b91c1c; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }

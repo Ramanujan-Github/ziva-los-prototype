@@ -1,71 +1,13 @@
 package com.ram.los;
 
-import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
-
-import java.util.List;
 
 import static org.hamcrest.Matchers.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(TestcontainersConfig.class)
-class WorkflowIntegrationTest {
-
-    @Autowired
-    MockMvc mvc;
-
-    private static final String RAVI = """
-            {"applicantName":"Ravi Kumar","employmentType":"SALARIED","income":50000,
-             "existingEmi":5000,"propertyValue":3000000,"loanAmount":2000000,
-             "tenureMonths":240,"cibilScore":720}""";
-
-    private static final String RISKY = """
-            {"applicantName":"Suresh Babu","employmentType":"SELF_EMP","income":60000,
-             "existingEmi":8000,"propertyValue":4000000,"loanAmount":2500000,
-             "tenureMonths":240,"cibilScore":600}""";
-
-    // ---------- helpers ----------
-
-    /** A logged-in user, as if they presented a valid JWT. */
-    private static RequestPostProcessor as(String client, String role) {
-        String username = client.toLowerCase() + "." + role.toLowerCase();
-        return jwt().jwt(j -> j.subject(username).claim("role", role).claim("client", client))
-                    .authorities(new SimpleGrantedAuthority("ROLE_" + role));
-    }
-
-    private int create(String client, String body) throws Exception {
-        String res = mvc.perform(post("/applications").with(as(client, "SALES"))
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(res, "$.id");
-    }
-
-    private void move(int id, String client, String role, int times) throws Exception {
-        for (int i = 0; i < times; i++)
-            mvc.perform(post("/applications/{id}/move", id).with(as(client, role)))
-               .andExpect(status().isOk());
-    }
-
-    private List<Integer> trackIds(int id, String client) throws Exception {
-        String res = mvc.perform(get("/applications/{id}/tracks", id).with(as(client, "CREDIT")))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(res, "$[*].id");
-    }
+class WorkflowIntegrationTest extends ApiTestSupport {
 
     // ---------- security ----------
 
@@ -92,6 +34,8 @@ class WorkflowIntegrationTest {
            .andExpect(jsonPath("$[*].id", not(hasItem(varthApp))));
         mvc.perform(post("/applications/{id}/move", varthApp).with(as("NIVARA", "SALES")))
            .andExpect(status().isNotFound());
+        mvc.perform(get("/applications/{id}/documents", varthApp).with(as("NIVARA", "SALES")))
+           .andExpect(status().isNotFound());
     }
 
     @Test
@@ -104,10 +48,18 @@ class WorkflowIntegrationTest {
     // ---------- workflow ----------
 
     @Test
-    void fullNivaraFlow_withSendBack_gate_andDisbursal() throws Exception {
+    void fullNivaraFlow_withDocuments_sendBack_gate_andDisbursal() throws Exception {
         int id = create("NIVARA", RAVI);
+        move(id, "NIVARA", "SALES", 2);                                   // -> DOC_COLLECTION
 
-        move(id, "NIVARA", "SALES", 3);                                   // -> DOC_VERIFICATION
+        // can't leave collection without documents
+        mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.detail", containsString("Upload required documents")));
+
+        uploadAll(id, "NIVARA");
+        move(id, "NIVARA", "SALES", 1);                                   // -> DOC_VERIFICATION
+
         mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))
            .andExpect(jsonPath("$[*].trackType", containsInAnyOrder("CAM", "RCU", "LEGAL")));
 
@@ -115,6 +67,12 @@ class WorkflowIntegrationTest {
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
            .andExpect(status().isForbidden());
 
+        // can't leave verification until documents are verified
+        mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "CREDIT")))
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.detail", containsString("must be verified")));
+
+        verifyAll(id, "NIVARA");
         move(id, "NIVARA", "CREDIT", 1);                                  // -> CAM
 
         // send-back needs a reason
@@ -142,16 +100,17 @@ class WorkflowIntegrationTest {
            .andExpect(jsonPath("$.currentStage").value("DISBURSED"))
            .andExpect(jsonPath("$.status").value("COMPLETED"));
 
-        // audit trail names the people who acted
+        // audit trail names the people who acted, including document events
         mvc.perform(get("/applications/{id}/history", id).with(as("NIVARA", "OPS")))
            .andExpect(jsonPath("$[*].actedBy", hasItem("nivara.credit [CREDIT]")))
+           .andExpect(jsonPath("$[*].action", hasItems("DOC_UPLOADED", "DOC_VERIFIED")))
            .andExpect(jsonPath("$[?(@.action=='SEND_BACK')].reason", hasItem("Salary slip unclear")));
     }
 
     @Test
     void riskyApplicant_getsRuleTriggeredCreditVerification() throws Exception {
         int id = create("NIVARA", RISKY);
-        move(id, "NIVARA", "SALES", 3);
+        toVerification(id, "NIVARA", 2);
 
         mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))
            .andExpect(jsonPath("$[*].trackType", hasItem("CREDIT_VERIF")))
@@ -162,7 +121,7 @@ class WorkflowIntegrationTest {
     @Test
     void varth_usesItsOwnFlow_fromConfig() throws Exception {
         int id = create("VARTH", RAVI);
-        move(id, "VARTH", "SALES", 2);                                    // no DOC_COLLECTION for Varth
+        toVerification(id, "VARTH", 1);                                   // Varth uploads at APPLICATION
 
         mvc.perform(get("/applications/{id}", id).with(as("VARTH", "CREDIT")))
            .andExpect(jsonPath("$.currentStage").value("DOC_VERIFICATION"));

@@ -21,6 +21,18 @@ los:
         - { name: CREDIT_APPROVAL, role: CREDIT }
         - { name: SANCTION, role: OPS }
         - { name: DISBURSED, role: OPS }
+      documents:
+        upload-stage: DOC_COLLECTION
+        verify-stage: DOC_VERIFICATION
+        required:
+          - { type: PAN, label: "PAN card" }
+          - { type: ADDRESS_PROOF, label: "Address proof" }
+          - { type: BANK_STATEMENT, label: "Bank statement (last 6 months)" }
+          - { type: SALARY_SLIPS, label: "Salary slips (last 3 months)", when: { field: employmentType, op: EQ, value: SALARIED } }
+          - { type: ITR, label: "Income tax returns (last 2 years)", when: { field: employmentType, op: EQ, value: SELF_EMP } }
+          - { type: BUSINESS_PROOF, label: "Business registration proof", when: { field: employmentType, op: EQ, value: SELF_EMP } }
+          - { type: PROPERTY_PAPERS, label: "Property documents" }
+
     varth:
       product: VEHICLE_LOAN
       roi: 13.0
@@ -38,3 +50,13 @@ los:
         - { name: CREDIT_APPROVAL, role: CREDIT }
         - { name: SANCTION, role: OPS }
         - { name: DISBURSED, role: OPS }
+      documents:
+        upload-stage: APPLICATION
+        verify-stage: DOC_VERIFICATION
+        required:
+          - { type: PAN, label: "PAN card" }
+          - { type: ADDRESS_PROOF, label: "Address proof" }
+          - { type: BANK_STATEMENT, label: "Bank statement (last 6 months)" }
+          - { type: SALARY_SLIPS, label: "Salary slips (last 3 months)", when: { field: employmentType, op: EQ, value: SALARIED } }
+          - { type: ITR, label: "Income tax returns (last 2 years)", when: { field: employmentType, op: EQ, value: SELF_EMP } }
+          - { type: VEHICLE_QUOTATION, label: "Vehicle quotation / proforma invoice" }

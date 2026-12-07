@@ -1,15 +1,15 @@
 package com.ram.los.service;
 
+import com.ram.los.config.LosProperties.RuleConfig;
+import com.ram.los.entity.Application;
+import com.ram.los.enums.RuleOp;
+import org.springframework.stereotype.Component;
+
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import org.springframework.stereotype.Component;
-
-import com.ram.los.config.LosProperties.RuleConfig;
-import com.ram.los.entity.Application;
 
 @Component
 public class RuleEngine {
@@ -22,7 +22,7 @@ public class RuleEngine {
         Map<String, String> result = new LinkedHashMap<>();
         if (rules == null) return result;
         for (RuleConfig r : rules) {
-            if (matches(app, r)) {
+            if (matches(app, r.field(), r.op(), r.value())) {
                 String reason = r.field() + " " + r.op() + " " + r.value();
                 result.merge(r.track(), reason, (a, b) -> a + "; " + b);
             }
@@ -30,19 +30,20 @@ public class RuleEngine {
         return result;
     }
 
-    private boolean matches(Application app, RuleConfig r) {
-        Object v = switch (r.field()) {
+    /** Evaluates one condition against an application. Missing values never match. */
+    public boolean matches(Application app, String field, RuleOp op, String value) {
+        Object v = switch (field) {
             case "cibilScore" -> app.getCibilScore();
             case "employmentType" -> app.getEmploymentType();
             case "loanAmount" -> app.getLoanAmount();
             case "income" -> app.getIncome();
-            default -> throw new IllegalStateException("Unsupported rule field: " + r.field());
+            default -> throw new IllegalStateException("Unsupported field: " + field);
         };
         if (v == null) return false;
-        return switch (r.op()) {
-            case EQ -> v.toString().equalsIgnoreCase(r.value());
-                        case LT -> new BigDecimal(v.toString()).compareTo(new BigDecimal(r.value())) < 0;
-            case GT -> new BigDecimal(v.toString()).compareTo(new BigDecimal(r.value())) > 0;
+        return switch (op) {
+            case EQ -> v.toString().equalsIgnoreCase(value);
+            case LT -> new BigDecimal(v.toString()).compareTo(new BigDecimal(value)) < 0;
+            case GT -> new BigDecimal(v.toString()).compareTo(new BigDecimal(value)) > 0;
         };
     }
 }

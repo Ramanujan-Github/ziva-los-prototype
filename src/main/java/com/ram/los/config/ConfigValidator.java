@@ -57,6 +57,32 @@ public class ConfigValidator implements InitializingBean {
         if (gs < 0) errors.add(p + "gate-stage '" + c.gateStage() + "' is not a stage");
         if (ts >= 0 && gs >= 0 && gs <= ts) errors.add(p + "gate-stage must come after track-start-stage");
 
+
+                // documents
+        LosProperties.DocumentsConfig d = c.documents();
+        if (d != null) {
+            int us = order.indexOf(d.uploadStage());
+            int vs = order.indexOf(d.verifyStage());
+            if (us < 0) errors.add(p + "documents.upload-stage '" + d.uploadStage() + "' is not a stage");
+            if (vs < 0) errors.add(p + "documents.verify-stage '" + d.verifyStage() + "' is not a stage");
+            if (us >= 0 && vs >= 0 && vs <= us) errors.add(p + "documents.verify-stage must come after upload-stage");
+            if (d.required() == null || d.required().isEmpty()) {
+                errors.add(p + "documents.required is empty");
+            } else {
+                Set<String> docTypes = new HashSet<>();
+                for (LosProperties.DocRequirement r : d.required()) {
+                    if (r.type() == null || r.type().isBlank()) { errors.add(p + "a document has no type"); continue; }
+                    if (!docTypes.add(r.type())) errors.add(p + "duplicate document " + r.type());
+                    if (r.label() == null || r.label().isBlank()) errors.add(p + "document " + r.type() + " has no label");
+                    if (r.when() != null) {
+                        if (!RuleEngine.SUPPORTED_FIELDS.contains(r.when().field()))
+                            errors.add(p + "document " + r.type() + ": condition field '" + r.when().field() + "' not supported");
+                        if (r.when().op() == null)
+                            errors.add(p + "document " + r.type() + ": condition has no op");
+                    }
+                }
+            }
+        }
         // tracks
         if (c.tracks() == null || c.tracks().isEmpty()) errors.add(p + "needs at least 1 track");
         else if (new HashSet<>(c.tracks()).size() != c.tracks().size()) errors.add(p + "duplicate tracks");
