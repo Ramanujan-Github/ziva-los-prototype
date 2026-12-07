@@ -1,0 +1,216 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+import { useAuth } from "../auth/AuthContext";
+import { api, errMsg, fmtDateTime, inr, label, pct } from "../api";
+
+export default function ApplicationDetail() {
+  const { id } = useParams();
+  const { session, config } = useAuth();
+
+  const [app, setApp] = useState(null);
+  const [tracks, setTracks] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [credit, setCredit] = useState(null);
+  const [err, setErr] = useState("");
+  const [notFound, setNotFound] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState("");
+  const [reason, setReason] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const [a, t, h] = await Promise.all([api.get(id), api.tracks(id), api.history(id)]);
+      setApp(a);
+      setTracks(t);
+      setHistory(h);
+      setCredit(await api.credit(id).catch(() => null));
+    } catch (e) {
+      if (e?.response?.status === 404) setNotFound(true);
+      else setErr(errMsg(e));
+    }
+  }, [id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const act = async (fn) => {
+    setBusy(true);
+    setErr("");
+    try {
+      await fn();
+      setReason("");
+      setTarget("");
+      await load();
+    } catch (e) {
+      setErr(errMsg(e));
+      await load();          // refresh so the screen matches the server after a conflict
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (notFound)
+    return <div className="card"><p>Application {id} not found.</p><Link to="/">← Back to queue</Link></div>;
+  if (!app || !config) return <p>Loading…</p>;
+
+  const role = session.role;
+  const stages = config.stages;
+  const idx = stages.findIndex((s) => s.name === app.currentStage);
+  const owner = stages[idx]?.role;
+  const next = stages[idx + 1];
+  const canAct = app.status === "ACTIVE" && owner === role;
+  const canTrack = app.status === "ACTIVE" && role !== "SALES";
+  const earlier = stages.slice(0, idx);
+  const daysPending = (t) => Math.max(0, Math.floor((Date.now() - new Date(t.startedAt)) / 86400000));
+  const pendingTracks = tracks.filter((t) => t.status !== "CLEARED").length;
+
+  return (
+    <section>
+      <div className="bar">
+        <Link to="/" className="button ghost">← Queue</Link>
+        <h2>#{app.id} · {app.applicantName}</h2>
+        <span className={`badge ${app.status.toLowerCase()}`}>{app.status}</span>
+      </div>
+
+      {/* Stage progress */}
+      <div className="stages">
+        {stages.map((s, i) => (
+          <div key={s.name}
+               className={`stage ${i < idx || app.status === "COMPLETED" ? "done" : i === idx ? "current" : ""}`}>
+            <b>{label(s.name)}</b>
+            <small>{s.role}</small>
+          </div>
+        ))}
+      </div>
+
+      {err && <p className="error">{err}</p>}
+
+      <div className="grid">
+        {/* Applicant */}
+        <div className="card">
+          <h3>Applicant</h3>
+          <dl>
+            <dt>Employment</dt><dd>{label(app.employmentType)}</dd>
+            <dt>Income</dt><dd>{inr(app.income)} / mo</dd>
+            <dt>Existing EMIs</dt><dd>{inr(app.existingEmi)} / mo</dd>
+            <dt>CIBIL</dt><dd>{app.cibilScore}</dd>
+            <dt>Asset value</dt><dd>{inr(app.propertyValue)}</dd>
+            <dt>Loan asked</dt><dd>{inr(app.loanAmount)} · {app.tenureMonths} mo</dd>
+          </dl>
+        </div>
+
+        {/* Credit */}
+        <div className="card">
+          <h3>Credit assessment <small>ROI {config.roi}%</small></h3>
+          {credit ? (
+            <dl>
+              <dt>EMI</dt><dd>{inr(credit.emi)}</dd>
+              <dt>FOIR</dt>
+              <dd className={credit.withinFoir ? "ok" : "bad"}>{pct(credit.foir)} <small>(max {pct(config.maxFoir)})</small></dd>
+              <dt>LTV</dt>
+              <dd className={credit.withinLtv ? "ok" : "bad"}>{pct(credit.ltv)} <small>(max {pct(config.maxLtv)})</small></dd>
+              <dt>Max by FOIR</dt><dd>{inr(credit.maxByFoir)}</dd>
+              <dt>Max by LTV</dt><dd>{inr(credit.maxByLtv)}</dd>
+              <dt>Eligible</dt>
+              <dd className={credit.requestEligible ? "ok" : "bad"}><b>{inr(credit.eligibleAmount)}</b></dd>
+            </dl>
+          ) : <p className="muted">Not available</p>}
+          {credit && !credit.requestEligible && (
+            <p className="hint">Requested amount is above eligibility by {inr(app.loanAmount - credit.eligibleAmount)}.</p>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="card">
+          <h3>Actions</h3>
+          {!canAct ? (
+            <p className="muted">
+              {app.status !== "ACTIVE" ? `This application is ${app.status.toLowerCase()}.` : `Waiting on ${owner}.`}
+            </p>
+          ) : (
+            <>
+              <button disabled={busy} onClick={() => act(() => api.move(app.id))}>
+                Move to {label(next?.name)} →
+              </button>
+              {next?.name === config.gateStage && pendingTracks > 0 && (
+                <p className="hint">{pendingTracks} track(s) still pending: disbursement will be blocked.</p>
+              )}
+
+              <div className="sendback">
+                <input placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
+                {earlier.length > 0 && (
+                  <div className="row">
+                    <select value={target} onChange={(e) => setTarget(e.target.value)}>
+                      <option value="">Send back to…</option>
+                      {earlier.map((s) => <option key={s.name} value={s.name}>{label(s.name)}</option>)}
+                    </select>
+                    <button className="ghost" disabled={busy || !target || !reason.trim()}
+                            onClick={() => act(() => api.sendBack(app.id, target, reason))}>
+                      Send back
+                    </button>
+                  </div>
+                )}
+                <button className="danger" disabled={busy || !reason.trim()}
+                        onClick={() => window.confirm("Reject this application? This cannot be undone.")
+                                       && act(() => api.reject(app.id, reason))}>
+                  Reject
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Tracks */}
+      <div className="card">
+        <h3>Parallel tracks <small>all must be cleared before {label(config.gateStage)}</small></h3>
+        {tracks.length === 0 ? (
+          <p className="muted">Tracks start at {label(config.trackStartStage)}.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr><th>Track</th><th>Status</th><th>Why</th><th>Days pending</th><th></th></tr>
+            </thead>
+            <tbody>
+              {tracks.map((t) => (
+                <tr key={t.id}>
+                  <td>{label(t.trackType)}</td>
+                  <td><span className={`badge ${t.status.toLowerCase()}`}>{t.status}</span></td>
+                  <td className="muted">{t.triggeredBy}</td>
+                  <td>{t.status === "CLEARED" ? "-" : daysPending(t)}</td>
+                  <td>
+                    {canTrack && t.status !== "CLEARED" && (
+                      <>
+                        <button className="small" disabled={busy}
+                                onClick={() => act(() => api.updateTrack(t.id, "CLEARED"))}>Clear</button>
+                        {t.status !== "FAILED" && (
+                          <button className="small ghost" disabled={busy}
+                                  onClick={() => act(() => api.updateTrack(t.id, "FAILED"))}>Fail</button>
+                        )}
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* History */}
+      <div className="card">
+        <h3>Audit trail</h3>
+        <ul className="history">
+          {history.map((h) => (
+            <li key={h.id}>
+              <span className="muted">{fmtDateTime(h.actedAt)}</span>{" "}
+              <b>{label(h.action)}</b>{" "}
+              {h.fromStage && h.fromStage !== h.toStage ? `${label(h.fromStage)} → ` : ""}{label(h.toStage)}{" "}
+              <span className="muted">by {h.actedBy}</span>
+              {h.reason && <em> · “{h.reason}”</em>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
