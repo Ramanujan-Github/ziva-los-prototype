@@ -20,11 +20,11 @@ class RuleEngineTest {
             new RuleConfig("employmentType", RuleOp.EQ, "SELF_EMP", "CREDIT_VERIF"),
             new RuleConfig("loanAmount", RuleOp.GT, "5000000", "CREDIT_VERIF"));
 
-    private Application app(EmploymentType emp, int cibil, double loan) {
+        private Application app(EmploymentType emp, Integer cibil, double loan) {
         Application a = new Application();
         a.setEmploymentType(emp);
         a.setCibilScore(cibil);
-        a.setLoanAmount(loan);
+        a.setLoanAmount(java.math.BigDecimal.valueOf(loan));
         return a;
     }
 

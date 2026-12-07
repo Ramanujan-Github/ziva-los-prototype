@@ -1,5 +1,6 @@
 package com.ram.los.entity;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
@@ -8,6 +9,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import com.ram.los.enums.AppStatus;
 import com.ram.los.enums.EmploymentType;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -32,10 +34,17 @@ public class Application {
     @Enumerated(EnumType.STRING)
     private EmploymentType employmentType;
 
-    private Double income;
-    private Double existingEmi;
-    private Double propertyValue;
-    private Double loanAmount;
+        @Column(precision = 15, scale = 2)
+    private BigDecimal income;
+
+    @Column(precision = 15, scale = 2)
+    private BigDecimal existingEmi;
+
+    @Column(precision = 15, scale = 2)
+    private BigDecimal propertyValue;
+
+    @Column(precision = 15, scale = 2)
+    private BigDecimal loanAmount;
     private Integer tenureMonths;
     private Integer cibilScore;
 

@@ -1,12 +1,14 @@
 package com.ram.los.dto;
 
+import java.math.BigDecimal;
+
 public record CreditSummary(
-        double emi,
-        double foir,
-        double ltv,
-        double maxByFoir,
-        double maxByLtv,
-        double eligibleAmount,
+        BigDecimal emi,
+        BigDecimal foir,
+        BigDecimal ltv,
+        BigDecimal maxByFoir,
+        BigDecimal maxByLtv,
+        BigDecimal eligibleAmount,
         boolean withinFoir,
         boolean withinLtv,
         boolean requestEligible) {}

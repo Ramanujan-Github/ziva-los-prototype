@@ -1,5 +1,6 @@
 package com.ram.los.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import com.ram.los.entity.Application;
@@ -8,8 +9,8 @@ import com.ram.los.enums.EmploymentType;
 
 public record ApplicationResponse(
         Long id, Long version, String clientId, String applicantName,
-        EmploymentType employmentType, Double income, Double existingEmi,
-        Double propertyValue, Double loanAmount, Integer tenureMonths, Integer cibilScore,
+                EmploymentType employmentType, BigDecimal income, BigDecimal existingEmi,
+        BigDecimal propertyValue, BigDecimal loanAmount, Integer tenureMonths, Integer cibilScore,
         String currentStage, AppStatus status, LocalDateTime createdAt, LocalDateTime updatedAt) {
 
     public static ApplicationResponse from(Application a) {

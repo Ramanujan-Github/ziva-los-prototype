@@ -1,5 +1,6 @@
 package com.ram.los.service;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +41,8 @@ public class RuleEngine {
         if (v == null) return false;
         return switch (r.op()) {
             case EQ -> v.toString().equalsIgnoreCase(r.value());
-            case LT -> ((Number) v).doubleValue() < Double.parseDouble(r.value());
-            case GT -> ((Number) v).doubleValue() > Double.parseDouble(r.value());
+                        case LT -> new BigDecimal(v.toString()).compareTo(new BigDecimal(r.value())) < 0;
+            case GT -> new BigDecimal(v.toString()).compareTo(new BigDecimal(r.value())) > 0;
         };
     }
 }

@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Slf4j
@@ -21,6 +22,9 @@ import java.util.List;
 @Profile("dev")
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
+    private static BigDecimal bd(String v) {
+        return new BigDecimal(v);
+    }
 
     private static final String DEMO_PASSWORD = "Demo@123";
 
@@ -48,12 +52,12 @@ public class DataSeeder implements CommandLineRunner {
         CurrentUser nivaraSales = new CurrentUser("nivara.sales", Role.SALES, "NIVARA");
         CurrentUser varthSales = new CurrentUser("varth.sales", Role.SALES, "VARTH");
 
-        wf.create(new CreateApplicationRequest("Ravi Kumar", EmploymentType.SALARIED,
-                50000.0, 5000.0, 3000000.0, 2000000.0, 240, 720), nivaraSales);
+                wf.create(new CreateApplicationRequest("Ravi Kumar", EmploymentType.SALARIED,
+                bd("50000"), bd("5000"), bd("3000000"), bd("2000000"), 240, 720), nivaraSales);
         wf.create(new CreateApplicationRequest("Suresh Babu", EmploymentType.SELF_EMP,
-                60000.0, 8000.0, 4000000.0, 2500000.0, 240, 600), nivaraSales);
+                bd("60000"), bd("8000"), bd("4000000"), bd("2500000"), 240, 600), nivaraSales);
         wf.create(new CreateApplicationRequest("Arun Raj", EmploymentType.SALARIED,
-                40000.0, 3000.0, 900000.0, 700000.0, 60, 680), varthSales);
+                bd("40000"), bd("3000"), bd("900000"), bd("700000"), 60, 680), varthSales);
 
         log.info("Seeded 6 demo users (password {}) and 3 applications", DEMO_PASSWORD);
     }

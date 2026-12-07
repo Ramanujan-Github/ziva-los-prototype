@@ -1,52 +1,72 @@
 package com.ram.los.service;
 
-import org.springframework.stereotype.Service;
-
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.dto.CreditSummary;
 import com.ram.los.entity.Application;
+import com.ram.los.exception.WorkflowException;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+
+import static java.math.BigDecimal.ONE;
+import static java.math.BigDecimal.ZERO;
 
 @Service
 public class CreditCalc {
 
+    /** 16 significant digits for intermediate maths; final amounts rounded to paise. */
+    public static final MathContext MC = MathContext.DECIMAL64;
+    private static final BigDecimal TWELVE_HUNDRED = new BigDecimal("1200");
+
     public CreditSummary summarize(Application a, ClientConfig cfg) {
         if (a.getIncome() == null || a.getLoanAmount() == null
                 || a.getPropertyValue() == null || a.getTenureMonths() == null)
-                        throw new com.ram.los.exception.WorkflowException(
-                    "income, loanAmount, propertyValue and tenureMonths are required");
+            throw new WorkflowException("income, loanAmount, propertyValue and tenureMonths are required");
 
-        double r = cfg.roi() / 12 / 100;          // monthly rate
+        BigDecimal r = monthlyRate(cfg.roi());
         int n = a.getTenureMonths();
-        double existing = a.getExistingEmi() == null ? 0 : a.getExistingEmi();
+        BigDecimal existing = a.getExistingEmi() == null ? ZERO : a.getExistingEmi();
+        BigDecimal maxFoir = BigDecimal.valueOf(cfg.maxFoir());
+        BigDecimal maxLtv = BigDecimal.valueOf(cfg.maxLtv());
 
-        double emi = emi(a.getLoanAmount(), r, n);
-        double foir = (existing + emi) / a.getIncome();
-        double ltv = a.getLoanAmount() / a.getPropertyValue();
+        BigDecimal emi = emi(a.getLoanAmount(), r, n);
+        BigDecimal foir = existing.add(emi).divide(a.getIncome(), 4, RoundingMode.HALF_UP);
+        BigDecimal ltv = a.getLoanAmount().divide(a.getPropertyValue(), 4, RoundingMode.HALF_UP);
 
-        double maxEmi = cfg.maxFoir() * a.getIncome() - existing;
-        double maxByFoir = maxEmi <= 0 ? 0 : principal(maxEmi, r, n);
-        double maxByLtv = cfg.maxLtv() * a.getPropertyValue();
-        double eligible = Math.min(maxByFoir, maxByLtv);
+        BigDecimal maxEmi = maxFoir.multiply(a.getIncome()).subtract(existing);
+        BigDecimal maxByFoir = maxEmi.signum() <= 0 ? money(ZERO) : principal(maxEmi, r, n);
+        BigDecimal maxByLtv = money(maxLtv.multiply(a.getPropertyValue()));
+        BigDecimal eligible = maxByFoir.min(maxByLtv);
 
-        return new CreditSummary(
-                Math.round(emi), round2(foir), round2(ltv),
-                Math.round(maxByFoir), Math.round(maxByLtv), Math.round(eligible),
-                foir <= cfg.maxFoir(), ltv <= cfg.maxLtv(), a.getLoanAmount() <= eligible);
+        return new CreditSummary(emi, foir, ltv, maxByFoir, maxByLtv, eligible,
+                foir.compareTo(maxFoir) <= 0,
+                ltv.compareTo(maxLtv) <= 0,
+                a.getLoanAmount().compareTo(eligible) <= 0);
     }
 
-    /** EMI = P·r·(1+r)^n / ((1+r)^n − 1) */
-    private double emi(double p, double r, int n) {
-        double f = Math.pow(1 + r, n);
-        return p * r * f / (f - 1);
+    /** Annual % (e.g. 11.5) to monthly decimal rate. */
+    public BigDecimal monthlyRate(double annualRoiPercent) {
+        return BigDecimal.valueOf(annualRoiPercent).divide(TWELVE_HUNDRED, MC);
     }
 
-    /** Reverse of EMI: how much loan a given EMI can support */
-    private double principal(double emi, double r, int n) {
-        double f = Math.pow(1 + r, n);
-        return emi * (f - 1) / (r * f);
+    /** EMI = P·r·(1+r)^n / ((1+r)^n − 1), rounded to paise. */
+    public BigDecimal emi(BigDecimal principal, BigDecimal r, int n) {
+        if (r.signum() == 0) return principal.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_UP);
+        BigDecimal f = ONE.add(r).pow(n, MC);
+        return principal.multiply(r, MC).multiply(f, MC)
+                .divide(f.subtract(ONE), 2, RoundingMode.HALF_UP);
     }
 
-    private double round2(double x) {
-        return Math.round(x * 100) / 100.0;
+    /** Reverse of EMI: the principal a given EMI can service. */
+    public BigDecimal principal(BigDecimal emi, BigDecimal r, int n) {
+        BigDecimal f = ONE.add(r).pow(n, MC);
+        return emi.multiply(f.subtract(ONE), MC)
+                .divide(r.multiply(f, MC), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal money(BigDecimal x) {
+        return x.setScale(2, RoundingMode.HALF_UP);
     }
 }
