@@ -5,10 +5,13 @@ import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import com.ram.los.enums.Role;
+import com.ram.los.enums.RuleOp;
+
 @ConfigurationProperties(prefix = "los")
 public record LosProperties(Map<String, ClientConfig> clients) {
 
-        public record ClientConfig(
+    public record ClientConfig(
             String product,
             double roi,
             String trackStartStage,
@@ -19,8 +22,7 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             List<RuleConfig> rules,
             List<StageConfig> stages) {}
 
-    public record StageConfig(String name, String role) {}
+    public record StageConfig(String name, Role role) {}
 
-    public record RuleConfig(String field, String op, String value, String track) {}
-
+    public record RuleConfig(String field, RuleOp op, String value, String track) {}
 }

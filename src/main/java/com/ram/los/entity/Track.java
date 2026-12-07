@@ -2,7 +2,11 @@ package com.ram.los.entity;
 
 import java.time.LocalDateTime;
 
+import com.ram.los.enums.TrackStatus;
+
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import lombok.Data;
@@ -14,9 +18,12 @@ public class Track {
     @GeneratedValue
     private Long id;
     private Long applicationId;
-    private String trackType;   // CAM, RCU, CREDIT_VERIF, LEGAL
-    private String status;      // PENDING, CLEARED, FAILED
+    private String trackType;
+
+    @Enumerated(EnumType.STRING)
+    private TrackStatus status;
+
+    private String triggeredBy;
     private LocalDateTime startedAt;
     private LocalDateTime clearedAt;
-    private String triggeredBy;  // "DEFAULT" or "RULE: cibilScore LT 650"
 }

@@ -2,28 +2,37 @@ package com.ram.los.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.config.LosProperties.StageConfig;
+import com.ram.los.dto.CreateApplicationRequest;
 import com.ram.los.entity.Application;
 import com.ram.los.entity.StageHistory;
 import com.ram.los.entity.Track;
+import com.ram.los.enums.AppStatus;
+import com.ram.los.enums.HistoryAction;
+import com.ram.los.enums.Role;
+import com.ram.los.enums.TrackStatus;
+import com.ram.los.exception.ForbiddenActionException;
+import com.ram.los.exception.NotFoundException;
+import com.ram.los.exception.WorkflowException;
 import com.ram.los.repository.ApplicationRepository;
 import com.ram.los.repository.StageHistoryRepository;
 import com.ram.los.repository.TrackRepository;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WorkflowService {
+
+    private static final String SYSTEM = "SYSTEM";
 
     private final ApplicationRepository appRepo;
     private final TrackRepository trackRepo;
@@ -31,29 +40,44 @@ public class WorkflowService {
     private final LosProperties props;
     private final RuleEngine ruleEngine;
 
-    // ---------- actions ----------
+    // ================= commands =================
 
     @Transactional
-    public Application create(Application app) {
-        ClientConfig cfg = configFor(app.getClientId());
+    public Application create(CreateApplicationRequest req) {
+        String clientId = req.clientId().trim().toUpperCase();
+        ClientConfig cfg = configFor(clientId);
+
+        Application app = new Application();
+        app.setClientId(clientId);
+        app.setApplicantName(req.applicantName().trim());
+        app.setEmploymentType(req.employmentType());
+        app.setIncome(req.income());
+        app.setExistingEmi(req.existingEmi());
+        app.setPropertyValue(req.propertyValue());
+        app.setLoanAmount(req.loanAmount());
+        app.setTenureMonths(req.tenureMonths());
+        app.setCibilScore(req.cibilScore());
+
         String first = cfg.stages().get(0).name();
         app.setCurrentStage(first);
-        app.setStatus("ACTIVE");
+        app.setStatus(AppStatus.ACTIVE);
+
         Application saved = appRepo.save(app);
-        log(saved.getId(), null, first, "CREATE", null, "SYSTEM");
+        record(saved.getId(), null, first, HistoryAction.CREATE, null, SYSTEM);
+        log.info("Created application {} for {}", saved.getId(), clientId);
         return saved;
     }
 
     @Transactional
-    public Application move(Long id, String role) {
-        Application app = find(id);
+    public Application move(Long id, Role role) {
+        Application app = getApplication(id);
         ClientConfig cfg = configFor(app.getClientId());
         List<StageConfig> stages = cfg.stages();
 
         checkActive(app);
         int idx = indexOf(stages, app.getCurrentStage());
         checkOwner(stages.get(idx), role);
-        if (idx == stages.size() - 1) throw bad("Already at final stage");
+        if (idx == stages.size() - 1) throw new WorkflowException("Already at final stage");
 
         String from = app.getCurrentStage();
         String next = stages.get(idx + 1).name();
@@ -62,66 +86,118 @@ public class WorkflowService {
         if (next.equals(cfg.trackStartStage())) createTracks(app, cfg);
 
         app.setCurrentStage(next);
-        if (idx + 1 == stages.size() - 1) app.setStatus("COMPLETED");
+        if (idx + 1 == stages.size() - 1) app.setStatus(AppStatus.COMPLETED);
         appRepo.save(app);
-        log(id, from, next, "MOVE", null, role);
+
+        record(id, from, next, HistoryAction.MOVE, null, role.name());
+        log.info("Application {} moved {} -> {} by {}", id, from, next, role);
         return app;
     }
 
     @Transactional
-    public Application sendBack(Long id, String toStage, String reason, String role) {
-        if (reason == null || reason.isBlank()) throw bad("Reason is mandatory for send-back");
+    public Application sendBack(Long id, String toStage, String reason, Role role) {
+        if (toStage == null || toStage.isBlank()) throw new WorkflowException("toStage is required");
 
-        Application app = find(id);
+        Application app = getApplication(id);
         List<StageConfig> stages = configFor(app.getClientId()).stages();
 
         checkActive(app);
         int current = indexOf(stages, app.getCurrentStage());
         checkOwner(stages.get(current), role);
         int target = indexOf(stages, toStage);
-        if (target >= current) throw bad("Can only send back to an earlier stage");
+        if (target >= current) throw new WorkflowException("Can only send back to an earlier stage");
 
         String from = app.getCurrentStage();
         app.setCurrentStage(toStage);
         appRepo.save(app);
-        log(id, from, toStage, "SEND_BACK", reason, role);
+
+        record(id, from, toStage, HistoryAction.SEND_BACK, reason.trim(), role.name());
+        log.info("Application {} sent back {} -> {} by {}: {}", id, from, toStage, role, reason);
         return app;
     }
 
     @Transactional
-    public Track updateTrack(Long trackId, String status) {
-        if (!Set.of("PENDING", "CLEARED", "FAILED").contains(status))
-            throw bad("Status must be PENDING, CLEARED or FAILED");
+    public Application reject(Long id, String reason, Role role) {
+        Application app = getApplication(id);
+        List<StageConfig> stages = configFor(app.getClientId()).stages();
+
+        checkActive(app);
+        checkOwner(stages.get(indexOf(stages, app.getCurrentStage())), role);
+
+        app.setStatus(AppStatus.REJECTED);
+        appRepo.save(app);
+
+        record(id, app.getCurrentStage(), app.getCurrentStage(), HistoryAction.REJECT, reason.trim(), role.name());
+        log.info("Application {} rejected at {} by {}: {}", id, app.getCurrentStage(), role, reason);
+        return app;
+    }
+
+    @Transactional
+    public Track updateTrack(Long trackId, TrackStatus status) {
         Track t = trackRepo.findById(trackId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Track not found"));
+                .orElseThrow(() -> new NotFoundException("Track " + trackId + " not found"));
+        checkActive(getApplication(t.getApplicationId()));
+
         t.setStatus(status);
-        t.setClearedAt("CLEARED".equals(status) ? LocalDateTime.now() : null);
+        t.setClearedAt(status == TrackStatus.CLEARED ? LocalDateTime.now() : null);
+        log.info("Track {} ({}) of application {} -> {}", trackId, t.getTrackType(), t.getApplicationId(), status);
         return trackRepo.save(t);
     }
 
-    // ---------- rules ----------
+    // ================= queries =================
 
-    private void checkActive(Application app) {
-        if (!"ACTIVE".equals(app.getStatus()))
-            throw bad("Application is " + app.getStatus());
+    @Transactional(readOnly = true)
+    public Application getApplication(Long id) {
+        return appRepo.findById(id)
+                .orElseThrow(() -> new NotFoundException("Application " + id + " not found"));
     }
 
-    private void checkOwner(StageConfig stage, String role) {
-        if (!stage.role().equalsIgnoreCase(role))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Stage " + stage.name() + " is handled by " + stage.role());
+    @Transactional(readOnly = true)
+    public List<Application> listApplications() {
+        return appRepo.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Track> getTracks(Long appId) {
+        getApplication(appId);
+        return trackRepo.findByApplicationId(appId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StageHistory> getHistory(Long appId) {
+        getApplication(appId);
+        return historyRepo.findByApplicationIdOrderByActedAtAsc(appId);
+    }
+
+    public ClientConfig configFor(String clientId) {
+        if (clientId == null || clientId.isBlank()) throw new WorkflowException("clientId is required");
+        ClientConfig cfg = props.clients().get(clientId.toLowerCase());
+        if (cfg == null) throw new NotFoundException("Unknown client: " + clientId);
+        return cfg;
+    }
+
+    // ================= rules =================
+
+    private void checkActive(Application app) {
+        if (app.getStatus() != AppStatus.ACTIVE)
+            throw new WorkflowException("Application is " + app.getStatus());
+    }
+
+    private void checkOwner(StageConfig stage, Role role) {
+        if (stage.role() != role)
+            throw new ForbiddenActionException("Stage " + stage.name() + " is handled by " + stage.role());
     }
 
     private void checkTracksCleared(Long appId) {
         List<String> pending = trackRepo.findByApplicationId(appId).stream()
-                .filter(t -> !"CLEARED".equals(t.getStatus()))
+                .filter(t -> t.getStatus() != TrackStatus.CLEARED)
                 .map(Track::getTrackType)
                 .toList();
         if (!pending.isEmpty())
-            throw bad("Cannot disburse. Pending tracks: " + pending);
+            throw new WorkflowException("Cannot disburse. Pending tracks: " + pending);
     }
 
-        private void createTracks(Application app, ClientConfig cfg) {
+    private void createTracks(Application app, ClientConfig cfg) {
         Long appId = app.getId();
         if (!trackRepo.findByApplicationId(appId).isEmpty()) return; // already created
         for (String type : cfg.tracks()) saveTrack(appId, type, "DEFAULT");
@@ -134,33 +210,21 @@ public class WorkflowService {
         Track t = new Track();
         t.setApplicationId(appId);
         t.setTrackType(type);
-        t.setStatus("PENDING");
+        t.setStatus(TrackStatus.PENDING);
         t.setTriggeredBy(trigger);
         t.setStartedAt(LocalDateTime.now());
         trackRepo.save(t);
     }
 
-    // ---------- helpers ----------
-
-    public ClientConfig configFor(String clientId) {
-        if (clientId == null) throw bad("clientId is required");
-        ClientConfig cfg = props.clients().get(clientId.toLowerCase());
-        if (cfg == null) throw bad("Unknown client: " + clientId);
-        return cfg;
-    }
+    // ================= helpers =================
 
     private int indexOf(List<StageConfig> stages, String name) {
         for (int i = 0; i < stages.size(); i++)
             if (stages.get(i).name().equals(name)) return i;
-        throw bad("Unknown stage: " + name);
+        throw new WorkflowException("Unknown stage: " + name);
     }
 
-    private Application find(Long id) {
-        return appRepo.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application not found"));
-    }
-
-    private void log(Long appId, String from, String to, String action, String reason, String by) {
+    private void record(Long appId, String from, String to, HistoryAction action, String reason, String by) {
         StageHistory h = new StageHistory();
         h.setApplicationId(appId);
         h.setFromStage(from);
@@ -170,9 +234,5 @@ public class WorkflowService {
         h.setActedBy(by);
         h.setActedAt(LocalDateTime.now());
         historyRepo.save(h);
-    }
-
-    private ResponseStatusException bad(String msg) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, msg);
     }
 }

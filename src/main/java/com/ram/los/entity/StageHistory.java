@@ -2,7 +2,11 @@ package com.ram.los.entity;
 
 import java.time.LocalDateTime;
 
+import com.ram.los.enums.HistoryAction;
+
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import lombok.Data;
@@ -16,7 +20,10 @@ public class StageHistory {
     private Long applicationId;
     private String fromStage;
     private String toStage;
-    private String action;      // CREATE, MOVE, SEND_BACK
+
+    @Enumerated(EnumType.STRING)
+    private HistoryAction action;
+
     private String reason;
     private String actedBy;
     private LocalDateTime actedAt;
