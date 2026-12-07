@@ -1,1 +1,254 @@
+# ZIVA LOS Prototype
+
 ![CI](https://github.com/Ramanujan-Github/ziva-los-prototype/actions/workflows/ci.yml/badge.svg)
+
+A **config-driven loan origination system (LOS)**: one workflow engine, configured per lender, with the recommendations from a workflow study built in.
+
+**Live demo:** https://ziva-los-prototype-1.vercel.app  ·  **API docs:** https://ziva-los-prototype.onrender.com/swagger-ui.html
+
+> The free backend sleeps when idle. The first request can take 30–60 seconds.
+
+> **Disclaimer:** this is an independent learning prototype built during an internship. It runs on sample data only, contains no client data or proprietary code, and is not a production system.
+
+---
+
+## Why this exists
+
+During my internship I studied a housing-finance lender's loan origination workflow (about 25 steps across sales, credit and operations) and wrote up 7 findings and 8 recommendations. This prototype answers one question: **what would those recommendations look like as working software, deployable to more than one lender from the same codebase?**
+
+| Finding from the study | What the prototype does |
+|---|---|
+| Disbursement waits on the slowest of four parallel tracks, with no single view of what is pending (F3) | **Track panel** showing each track's status and days pending; disbursement is **blocked in code** until every track is cleared (R3) |
+| Whether credit verification happens depends on the individual officer (F4) | **Rule-based triggers**: e.g. CIBIL < 650 or self-employed makes credit verification mandatory, with the reason recorded (R4) |
+| Send-backs have optional, free-text remarks, so rework can't be measured (F7) | **Send-back requires a reason**; every action goes into a named audit trail (R7) |
+| Late rejections and cut-downs when the request exceeds eligibility | **Eligibility at entry**: EMI, FOIR and LTV calculated live, with the maximum loan by each limit |
+| One platform serves several lenders, each customised | **Per-client YAML config**: stages, roles, tracks, rules and limits. Two lenders run on one codebase. |
+
+---
+
+## Features
+
+- **Configurable workflow:** stages, owning roles, parallel tracks, the disbursement gate and credit limits per client, all from `clients.yml`
+- **Role-based actions:** only the role that owns a stage can move it, send it back or reject it
+- **Multi-tenant by design:** users only ever see their own client's data; other clients' records return 404, not 403
+- **Credit engine:** EMI, FOIR, LTV and eligible amount, in exact decimal arithmetic (no floating-point money)
+- **Rule engine:** config-defined conditions that add verification tracks, with the triggering reason stored
+- **Audit trail:** who did what, when, and why
+- **JWT authentication:** role and client come from the token, never from the request
+- **Validated config:** a broken `clients.yml` stops the app at startup with a clear message
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[User<br/>Sales / Credit / Ops] --> FE[React SPA<br/>Vercel]
+    FE -- JWT --> API[Spring Boot API<br/>Render · Docker]
+    API --> DB[(PostgreSQL<br/>Flyway migrations)]
+    CFG[clients.yml<br/>per-lender config] --> API
+
+    subgraph API_INTERNALS[Inside the API]
+        direction TB
+        SEC[Security<br/>JWT · client scoping] --> WF[Workflow engine<br/>stages · tracks · gate]
+        WF --> RE[Rule engine]
+        WF --> CC[Credit calculator]
+        WF --> AUD[Audit trail]
+    end
+```
+
+**Tech stack**
+
+| Layer | Technology |
+|---|---|
+| Backend | Java 21, Spring Boot 4, Spring Security (OAuth2 resource server, JWT), Spring Data JPA |
+| Database | PostgreSQL 17, Flyway migrations |
+| Frontend | React, Vite, React Router, Axios |
+| Testing | JUnit 5, MockMvc, Testcontainers (real Postgres in tests) |
+| Delivery | Docker (multi-stage, non-root), GitHub Actions CI, Render, Vercel |
+
+**Key design decisions**
+
+- **Config over code.** No client names or stage names appear in the Java code. The engine reads them from config, so a new lender is mostly a configuration task.
+- **Tenant isolation in the service layer.** Every query is scoped by the client in the JWT. Another client's record looks "not found" so its existence isn't leaked.
+- **Optimistic locking.** Two users acting on the same file at once cannot overwrite each other; the second gets a clear 409.
+- **Exact money.** Amounts are `BigDecimal` / `NUMERIC(15,2)`, introduced through a Flyway migration that converted existing data in place.
+- **Consistent errors.** All errors use RFC 7807 `ProblemDetail` (400 validation with field errors, 403 wrong role, 404 not found, 409 workflow conflict).
+- **Fail fast.** Invalid client config, or a missing production JWT secret, stops the app at startup instead of failing later.
+
+---
+
+## Try it
+
+Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts use the password **`Demo@123`**.
+
+| Client | Sales | Credit | Ops |
+|---|---|---|---|
+| Nivara (home loans) | `nivara.sales` | `nivara.credit` | `nivara.ops` |
+| Varth (vehicle loans) | `varth.sales` | `varth.credit` | `varth.ops` |
+
+**A 3-minute walkthrough**
+
+1. Log in as `nivara.sales` → open **Ravi Kumar** → the credit panel shows FOIR above the limit and the maximum eligible amount
+2. Move him to Doc Verification → log in as `nivara.credit` → three tracks appear. Open **Suresh Babu**: he also has *Credit Verification*, triggered by a rule, with the reason shown.
+3. Send Ravi back with a reason → it appears in the audit trail with your name
+4. Move him to Sanction → log in as `nivara.ops` → disbursement is **blocked** until all tracks are cleared
+5. Log in as `varth.credit` → a different lender, a different (shorter) flow, the same code
+
+---
+
+## Run locally
+
+**Prerequisites:** Java 21, Node 20+, Docker Desktop
+
+```bash
+# 1. Database
+docker compose up -d
+
+# 2. Backend (dev profile seeds demo users and applications)
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+#    → http://localhost:8080/swagger-ui.html
+
+# 3. Frontend
+cd frontend
+npm install
+npm run dev
+#    → http://localhost:5173
+```
+
+Run the whole backend stack in Docker instead:
+
+```bash
+docker compose --profile full up --build
+```
+
+Reset all local data:
+
+```bash
+docker compose down -v
+```
+
+---
+
+## Onboarding a new lender
+
+The engine is client-agnostic. Adding a lender called **Acme** with its own flow:
+
+**1. Add a block to `src/main/resources/clients.yml`**
+
+```yaml
+    acme:
+      product: PERSONAL_LOAN
+      roi: 14.0
+      track-start-stage: VERIFICATION
+      gate-stage: DISBURSED
+      max-foir: 0.55
+      max-ltv: 1.0
+      tracks: [CAM, RCU]
+      rules:
+        - { field: cibilScore, op: LT, value: "700", track: CREDIT_VERIF }
+        - { field: loanAmount, op: GT, value: "1000000", track: CREDIT_VERIF }
+      stages:
+        - { name: LEAD, role: SALES }
+        - { name: VERIFICATION, role: CREDIT }
+        - { name: APPROVAL, role: CREDIT }
+        - { name: DISBURSED, role: OPS }
+```
+
+**2. Add users.** In this prototype, demo users are created by `DataSeeder` (add `"ACME"` to its client list). A production version would use an admin API or SSO.
+
+**3. Restart.** `ConfigValidator` checks the new block on startup: stages exist and are unique, the gate comes after the track start, limits are within range, rule fields are supported. A mistake stops the app with a message like:
+
+```
+Invalid clients.yml:
+ - [acme] gate-stage 'DISBURSE' is not a stage
+```
+
+**What needs code:** a new kind of rule field (only `cibilScore`, `employmentType`, `loanAmount` and `income` are supported today, see `RuleEngine.SUPPORTED_FIELDS`) or a new kind of workflow behaviour.
+
+---
+
+## API overview
+
+All endpoints except login and docs need `Authorization: Bearer <token>`. Full interactive docs are at `/swagger-ui.html`.
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| POST | `/auth/login` | anyone | Get a JWT |
+| GET | `/auth/me` | any | Current user |
+| GET | `/clients/me` | any | Your client's workflow config |
+| GET | `/applications` | any | Your client's applications |
+| POST | `/applications` | SALES | Create an application |
+| GET | `/applications/{id}` | any | Application detail |
+| GET | `/applications/{id}/credit` | any | EMI, FOIR, LTV, eligibility |
+| POST | `/applications/{id}/move` | stage owner | Move to the next stage |
+| POST | `/applications/{id}/send-back` | stage owner | Return to an earlier stage (reason required) |
+| POST | `/applications/{id}/reject` | stage owner | Reject (reason required) |
+| GET | `/applications/{id}/tracks` | any | Parallel verification tracks |
+| PATCH | `/tracks/{id}?status=` | CREDIT, OPS | Clear or fail a track |
+| GET | `/applications/{id}/history` | any | Audit trail |
+| GET | `/actuator/health` | anyone | Health check |
+
+---
+
+## Testing
+
+```bash
+./mvnw test      # needs Docker running (Testcontainers)
+```
+
+- **Unit tests:** credit calculations (to the paisa), rule engine boundaries
+- **Integration tests:** the full API against a real PostgreSQL container, covering authentication, tenant isolation, role checks, the complete workflow including send-back and the disbursement gate, rule triggers, both clients' flows, and validation errors
+
+CI runs the backend tests and the frontend build on every push.
+
+---
+
+## Deployment
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | Render | `demo` seeds demo data; it requires a real JWT secret |
+| `LOS_DB_URL` | Render | `jdbc:postgresql://host:5432/db` |
+| `LOS_DB_USER`, `LOS_DB_PASSWORD` | Render | Database credentials |
+| `LOS_JWT_SECRET` | Render | 32+ characters, e.g. `openssl rand -base64 48` |
+| `LOS_CORS_ORIGINS` | Render | Comma-separated frontend URLs |
+| `VITE_API_URL` | Vercel | Backend URL (public, baked into the build) |
+
+---
+
+## Project structure
+
+```
+.
+├── src/main/java/com/ram/los
+│   ├── config/        client config, validation, CORS, seeding
+│   ├── controller/    REST endpoints (thin)
+│   ├── dto/           request/response records
+│   ├── entity/        JPA entities
+│   ├── enums/         statuses, roles, actions
+│   ├── exception/     domain exceptions + global handler
+│   ├── repository/    Spring Data repositories
+│   ├── security/      JWT, current user, security config
+│   └── service/       workflow, rules, credit calculation
+├── src/main/resources
+│   ├── clients.yml    per-lender configuration
+│   └── db/migration/  Flyway migrations
+├── src/test/          unit + integration tests
+├── frontend/          React app
+├── Dockerfile
+└── docker-compose.yml
+```
+
+---
+
+## Limitations and next steps
+
+This is a prototype. Known gaps, roughly in priority order:
+
+- **Loan management (LMS):** repayment schedule, collections, DPD and foreclosure (planned next, after studying the lender's servicing process)
+- **Document handling:** upload, checklist by profile, and consistency checks on income documents (R1)
+- **Integrations:** bureau, KYC and bank-statement APIs (R5)
+- **Customer notifications:** SMS / WhatsApp at key stages (R8)
+- **Admin features:** reopen a rejected file with a recorded reason, user management, send-back analytics by reason
+- **Security hardening:** refresh tokens, login rate limiting, audit of failed logins
