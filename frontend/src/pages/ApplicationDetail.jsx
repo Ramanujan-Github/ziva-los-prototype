@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import { api, errMsg, fmtDateTime, inr, label, openDocument, pct } from "../api";
 
 const DOC_BADGE = { MISSING: "pending", VERIFIED: "cleared", REJECTED: "failed" };
+const DEFAULT_CREDIT_ROLES = ["CREDIT", "OPS"];
 
 export default function ApplicationDetail() {
   const { id } = useParams();
@@ -20,6 +21,9 @@ export default function ApplicationDetail() {
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
 
+  const role = session.role;
+  const canSeeCredit = (config?.creditVisibleTo ?? DEFAULT_CREDIT_ROLES).includes(role);
+
   const load = useCallback(async () => {
     try {
       const [a, t, h, d] = await Promise.all([
@@ -32,12 +36,12 @@ export default function ApplicationDetail() {
       setTracks(t);
       setHistory(h);
       setDocs(d);
-      setCredit(await api.credit(id).catch(() => null));
+      setCredit(canSeeCredit ? await api.credit(id).catch(() => null) : null);
     } catch (e) {
       if (e?.response?.status === 404) setNotFound(true);
       else setErr(errMsg(e));
     }
-  }, [id]);
+  }, [id, canSeeCredit]);
 
   useEffect(() => {
     load();
@@ -68,7 +72,6 @@ export default function ApplicationDetail() {
     );
   if (!app || !config) return <p>Loading…</p>;
 
-  const role = session.role;
   const stages = config.stages;
   const idx = stages.findIndex((s) => s.name === app.currentStage);
   const owner = stages[idx]?.role;
@@ -109,7 +112,7 @@ export default function ApplicationDetail() {
 
       {err && <p className="error">{err}</p>}
 
-      <div className="grid">
+      <div className={`grid ${canSeeCredit ? "" : "two"}`}>
         {/* Applicant */}
         <div className="card">
           <h3>Applicant</h3>
@@ -123,34 +126,36 @@ export default function ApplicationDetail() {
           </dl>
         </div>
 
-        {/* Credit */}
-        <div className="card">
-          <h3>Credit assessment <small>ROI {config.roi}%</small></h3>
-          {credit ? (
-            <dl>
-              <dt>EMI</dt><dd>{inr(credit.emi)}</dd>
-              <dt>FOIR</dt>
-              <dd className={credit.withinFoir ? "ok" : "bad"}>
-                {pct(credit.foir)} <small>(max {pct(config.maxFoir)})</small>
-              </dd>
-              <dt>LTV</dt>
-              <dd className={credit.withinLtv ? "ok" : "bad"}>
-                {pct(credit.ltv)} <small>(max {pct(config.maxLtv)})</small>
-              </dd>
-              <dt>Max by FOIR</dt><dd>{inr(credit.maxByFoir)}</dd>
-              <dt>Max by LTV</dt><dd>{inr(credit.maxByLtv)}</dd>
-              <dt>Eligible</dt>
-              <dd className={credit.requestEligible ? "ok" : "bad"}><b>{inr(credit.eligibleAmount)}</b></dd>
-            </dl>
-          ) : (
-            <p className="muted">Not available</p>
-          )}
-          {credit && !credit.requestEligible && (
-            <p className="hint">
-              Requested amount is above eligibility by {inr(app.loanAmount - credit.eligibleAmount)}.
-            </p>
-          )}
-        </div>
+        {/* Credit (only for roles allowed by the client's config) */}
+        {canSeeCredit && (
+          <div className="card">
+            <h3>Credit assessment <small>ROI {config.roi}%</small></h3>
+            {credit ? (
+              <dl>
+                <dt>EMI</dt><dd>{inr(credit.emi)}</dd>
+                <dt>FOIR</dt>
+                <dd className={credit.withinFoir ? "ok" : "bad"}>
+                  {pct(credit.foir)} <small>(max {pct(config.maxFoir)})</small>
+                </dd>
+                <dt>LTV</dt>
+                <dd className={credit.withinLtv ? "ok" : "bad"}>
+                  {pct(credit.ltv)} <small>(max {pct(config.maxLtv)})</small>
+                </dd>
+                <dt>Max by FOIR</dt><dd>{inr(credit.maxByFoir)}</dd>
+                <dt>Max by LTV</dt><dd>{inr(credit.maxByLtv)}</dd>
+                <dt>Eligible</dt>
+                <dd className={credit.requestEligible ? "ok" : "bad"}><b>{inr(credit.eligibleAmount)}</b></dd>
+              </dl>
+            ) : (
+              <p className="muted">Not available</p>
+            )}
+            {credit && !credit.requestEligible && (
+              <p className="hint">
+                Requested amount is above eligibility by {inr(app.loanAmount - credit.eligibleAmount)}.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Actions */}
         <div className="card">

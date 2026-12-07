@@ -8,6 +8,7 @@ los:
       max-foir: 0.5
       max-ltv: 0.8
       tracks: [CAM, RCU, LEGAL]
+      credit-visible-to: [CREDIT, OPS]
       rules:
         - { field: cibilScore, op: LT, value: "650", track: CREDIT_VERIF }
         - { field: employmentType, op: EQ, value: SELF_EMP, track: CREDIT_VERIF }
@@ -41,6 +42,7 @@ los:
       max-foir: 0.6
       max-ltv: 0.9
       tracks: [CAM, RCU]
+      credit-visible-to: [CREDIT, OPS]
       rules:
         - { field: cibilScore, op: LT, value: "700", track: CREDIT_VERIF }
       stages:

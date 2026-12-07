@@ -139,7 +139,16 @@ class WorkflowIntegrationTest extends ApiTestSupport {
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
            .andExpect(status().isConflict());
     }
+    @Test
+    void creditAssessment_hiddenFromSales() throws Exception {
+        int id = create("NIVARA", RAVI);
 
+        mvc.perform(get("/applications/{id}/credit", id).with(as("NIVARA", "SALES")))
+           .andExpect(status().isForbidden());
+        mvc.perform(get("/applications/{id}/credit", id).with(as("NIVARA", "CREDIT")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.emi").exists());
+    }
     // ---------- validation ----------
 
     @Test

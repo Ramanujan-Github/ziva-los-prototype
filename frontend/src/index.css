@@ -93,3 +93,5 @@ dd small { color: #6b7280; }
 .demo { margin-top: 8px; padding-top: 12px; border-top: 1px solid #eef0f3; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .chip { background: #eef2ff; color: #3730a3; border: 0; padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+.grid.two { grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) { .grid.two { grid-template-columns: 1fr; } }

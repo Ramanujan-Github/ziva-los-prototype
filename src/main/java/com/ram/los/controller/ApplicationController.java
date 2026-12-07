@@ -4,6 +4,7 @@ import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.dto.*;
 import com.ram.los.entity.Application;
 import com.ram.los.enums.TrackStatus;
+import com.ram.los.exception.ForbiddenActionException;
 import com.ram.los.security.CurrentUser;
 import com.ram.los.service.CreditCalc;
 import com.ram.los.service.WorkflowService;
@@ -71,8 +72,12 @@ public class ApplicationController {
 
     @GetMapping("/applications/{id}/credit")
     public CreditSummary credit(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        Application a = workflow.getApplication(id, CurrentUser.from(jwt));
-        return creditCalc.summarize(a, workflow.configFor(a.getClientId()));
+        CurrentUser user = CurrentUser.from(jwt);
+        Application a = workflow.getApplication(id, user);
+        ClientConfig cfg = workflow.configFor(a.getClientId());
+        if (!cfg.creditVisibleTo(user.role()))
+            throw new ForbiddenActionException("Credit assessment is not visible to " + user.role());
+        return creditCalc.summarize(a, cfg);
     }
 
     @PatchMapping("/tracks/{trackId}")

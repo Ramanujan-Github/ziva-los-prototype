@@ -17,7 +17,7 @@ class CreditCalcTest {
 
     private final ClientConfig cfg = new ClientConfig(
             "HOME_LOAN", 11.5, "DOC_VERIFICATION", "DISBURSED",
-            0.5, 0.8, List.of("CAM"), List.of(), List.of(), null);
+            0.5, 0.8, List.of("CAM"), List.of(), List.of(), null, null);
 
     private Application app(String loan) {
         Application a = new Application();
