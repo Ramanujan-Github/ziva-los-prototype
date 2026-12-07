@@ -57,6 +57,10 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, "Bad request", e.getMessage());
     }
 
+        @ExceptionHandler(AuthenticationFailedException.class)
+    public ProblemDetail authFailed(AuthenticationFailedException e) {
+        return problem(HttpStatus.UNAUTHORIZED, "Login failed", e.getMessage());
+    }
     @ExceptionHandler(Exception.class)
     public ProblemDetail unexpected(Exception e) {
         log.error("Unexpected error", e);
