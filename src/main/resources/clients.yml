@@ -20,9 +20,20 @@ los:
         - { name: DOC_COLLECTION, role: SALES }
         - { name: DOC_VERIFICATION, role: CREDIT }
         - { name: CAM, role: CREDIT, form: cam }
-        - { name: CREDIT_APPROVAL, role: CREDIT }
+        - { name: CREDIT_APPROVAL, role: CREDIT, form: approval, reviews: cam, limit-field: sanctionedAmount }
         - { name: SANCTION, role: OPS }
         - { name: DISBURSED, role: OPS }
+      # outside services: provider "mock" until a real vendor is plugged in;
+      # required-by = the stage that can't be left until the check has passed
+      integrations:
+        - { kind: PAN_VERIFY, provider: mock, from-stage: LEAD, role: SALES, required-by: LEAD }
+        - { kind: BUREAU_PULL, provider: mock, from-stage: APPLICATION, role: SALES, required-by: APPLICATION }
+        - { kind: PENNY_DROP, provider: mock, from-stage: APPLICATION, role: SALES }
+        - { kind: ACCOUNT_AGGREGATOR, provider: mock, from-stage: CAM, role: CREDIT, required-by: CAM }
+      # who can sanction, and up to how much (in production this comes from the user master)
+      approvers:
+        - { user: nivara.credit, limit: 2500000 }
+        - { user: nivara.approver, limit: 10000000 }
       # Keys in [brackets] keep their exact spelling when Spring reads them
       track-flows:
         "[TECHNICAL]":
@@ -135,7 +146,7 @@ los:
                 - { key: motherName, label: "Mother's name", type: TEXT }
                 - { key: email, label: "Email", type: EMAIL, required: true, example: "name@example.com" }
                 - { key: aadhaarLast4, label: "Aadhaar (last 4 digits only)", type: TEXT, required: true, pattern: "[0-9]{4}", example: "1234", help: "Only the last 4 digits are stored" }
-                - { key: cibilScore, label: "CIBIL score", type: NUMBER, required: true, min: 300, max: 900, bind: cibilScore }
+                - { key: cibilScore, label: "CIBIL score (from the bureau pull)", type: NUMBER, readonly: true, bind: cibilScore }
             - title: "Residence"
               fields:
                 - { key: currentAddress, label: "Current address", type: TEXTAREA, required: true }
@@ -158,6 +169,7 @@ los:
               fields:
                 - { key: bankName, label: "Bank", type: TEXT, required: true }
                 - { key: accountType, label: "Account type", type: SELECT, required: true, options: [SAVINGS, CURRENT] }
+                - { key: accountNumber, label: "Account number", type: TEXT, required: true, pattern: "[0-9]{9,18}", example: "502000123456", help: "Checked with a penny drop" }
                 - { key: ifsc, label: "IFSC", type: TEXT, required: true, pattern: "[A-Z]{4}0[A-Z0-9]{6}", example: "HDFC0001234" }
             - key: coApplicants
               title: "Co-applicants"
@@ -201,6 +213,15 @@ los:
                 - { key: approvedPropertyValue, label: "Technical: approved value", type: MONEY, readonly: true, prefill: techApproval.approvedValue }
                 - { key: legalOpinion, label: "Legal opinion", type: TEXT, readonly: true, prefill: legalOpinion.opinion }
                 - { key: rcuResult, label: "RCU result", type: TEXT, readonly: true, prefill: rcuReport.result }
+            - title: "Bureau and bank statements"
+              fields:
+                - { key: bureauScore, label: "Bureau score", type: NUMBER, readonly: true, prefill: bureau.score }
+                - { key: bureauEmi, label: "EMIs on the bureau (₹/month)", type: MONEY, readonly: true, prefill: bureau.totalEmi }
+                - { key: bureauLoans, label: "Loans on the bureau", type: TEXT, readonly: true, prefill: bureau.accountsSummary }
+                - { key: bankAvgCredit, label: "Average monthly credits (bank statements)", type: MONEY, readonly: true, prefill: aa.avgMonthlyCredit }
+                - { key: bankSalaryCredits, label: "Salary credits", type: TEXT, readonly: true, prefill: aa.salaryCredits }
+                - { key: bankEmiBounces, label: "EMI bounces (6 months)", type: NUMBER, readonly: true, prefill: aa.emiBounces }
+                - { key: bankAccountCheck, label: "Bank account check", type: TEXT, readonly: true, prefill: pennyDrop.accountStatus }
             - title: "Dedupe (same PAN on other files)"
               fields:
                 - { key: dedupeMatches, label: "Matching files", type: NUMBER, readonly: true, prefill: calc.dedupeMatches }
@@ -250,6 +271,32 @@ los:
                 - { key: recommendedTenure, label: "Recommended tenure (months)", type: NUMBER, required: true, min: 12, max: 360, prefill: app.tenureMonths }
                 - { key: recommendation, label: "Recommendation", type: SELECT, required: true, options: [RECOMMEND_APPROVAL, RECOMMEND_REJECTION] }
                 - { key: camNotes, label: "Credit officer's notes", type: TEXTAREA, required: true }
+
+        # ---------- credit approval (reviews the CAM: maker-checker + changes since the CAM) ----------
+
+        approval:
+          title: "Credit approval"
+          sections:
+            - title: "CAM recommendation"
+              fields:
+                - { key: camRecommendation, label: "Recommendation", type: SELECT, options: [RECOMMEND_APPROVAL, RECOMMEND_REJECTION], readonly: true, prefill: cam.recommendation }
+                - { key: camAmount, label: "Recommended amount", type: MONEY, readonly: true, prefill: cam.recommendedAmount }
+                - { key: camTenure, label: "Recommended tenure (months)", type: NUMBER, readonly: true, prefill: cam.recommendedTenure }
+                - { key: camNotes, label: "Credit officer's notes", type: TEXT, readonly: true, prefill: cam.camNotes }
+            - title: "Current position"
+              fields:
+                - { key: eligibleAmount, label: "Eligible amount now", type: MONEY, readonly: true, prefill: calc.eligibleAmount }
+                - { key: foirPercent, label: "FOIR (%)", type: NUMBER, readonly: true, prefill: calc.foirPercent }
+                - { key: ltvPercent, label: "LTV (%)", type: NUMBER, readonly: true, prefill: calc.ltvPercent }
+                - { key: changesSinceCam, label: "Values changed since the CAM", type: NUMBER, readonly: true, prefill: calc.changesSinceReview }
+                - { key: changesReviewed, label: "I have reviewed the changes since the CAM", type: BOOLEAN, required: true, requiredValue: "true", showIf: { field: changesSinceCam, op: GT, value: "0" } }
+            - title: "Sanction terms"
+              fields:
+                - { key: sanctionedAmount, label: "Sanctioned amount (₹)", type: MONEY, required: true, min: 100000, prefill: cam.recommendedAmount, bind: loanAmount, help: "Must be within your approval limit" }
+                - { key: sanctionedTenure, label: "Sanctioned tenure (months)", type: NUMBER, required: true, min: 12, max: 360, prefill: cam.recommendedTenure, bind: tenureMonths }
+                - { key: sanctionedRoi, label: "Rate of interest (%)", type: NUMBER, readonly: true, prefill: calc.roi }
+                - { key: conditions, label: "Sanction conditions", type: TEXTAREA, example: "Insurance assignment; society NOC before disbursal" }
+                - { key: approvalNotes, label: "Approver's notes", type: TEXTAREA, required: true }
 
         # ---------- track step forms ----------
 

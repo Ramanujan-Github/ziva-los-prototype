@@ -16,10 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
+import com.ram.los.config.LosProperties.FieldDef;
 import com.ram.los.config.LosProperties.FormDef;
+import com.ram.los.config.LosProperties.SectionDef;
 import com.ram.los.config.LosProperties.StageConfig;
 import com.ram.los.config.LosProperties.TrackStepDef;
 import com.ram.los.dto.CreditSummary;
+import com.ram.los.dto.FieldChange;
 import com.ram.los.dto.FormView;
 import com.ram.los.entity.Application;
 import com.ram.los.entity.FormSubmission;
@@ -51,6 +54,7 @@ public class FormService {
     private final LosProperties props;
     private final FormEngine engine;
     private final CreditCalc creditCalc;
+    private final IntegrationService integrations;
 
     /** Dedupe: other applications whose lead form has the same PAN. */
     private static final String DEDUPE_FORM = "lead";
@@ -92,14 +96,19 @@ public class FormService {
         if (stage.role() != user.role())
             throw new ForbiddenActionException("Stage " + stage.name() + " is handled by " + stage.role());
 
+        Map<String, FormSubmission> before = savedForms(appId);
+        String blocked = makerCheckerBlock(cfg, stage, before, user);
+        if (blocked != null) throw new ForbiddenActionException(blocked);
+
         FormDef def = cfg.forms().get(formKey);
         Map<String, Object> clean = engine.sanitize(def, data);
         // read-only values (calculations, earlier results) always come from the server
-        engine.refreshReadonly(def, clean, app, sources(app, cfg, savedForms(appId)));
+        engine.refreshReadonly(def, clean, app, sources(app, cfg, before));
 
         if (submit) {
             Map<String, String> errors = engine.validate(def, clean, app);
             if (!errors.isEmpty()) throw new FormValidationException(errors);
+            checkApprovalLimit(cfg, stage, clean, user);
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -151,9 +160,64 @@ public class FormService {
             engine.refreshReadonly(def, data, app, sources);    // otherwise show current values
 
         boolean editable = isCurrent && app.getStatus() == AppStatus.ACTIVE && stage.role() == user.role();
+        String note = editable ? makerCheckerBlock(cfg, stage, saved, user) : null;
+        if (note != null) editable = false;
+
+        // while a review is open, show what changed since the reviewed form was submitted
+        boolean submitted = sub != null && sub.getStatus() == FormStatus.SUBMITTED;
+        List<FieldChange> changes = stage.reviews() != null && isCurrent && !submitted
+                ? changesSince(app, cfg, stage.reviews(), saved, sources) : List.of();
+
         return new FormView(stage.form(), def.title(), stage.name(), stage.role(),
                 sub == null ? "NOT_STARTED" : sub.getStatus().name(), editable, def, data,
-                sub == null ? null : sub.getSubmittedBy(), sub == null ? null : sub.getSubmittedAt());
+                sub == null ? null : sub.getSubmittedBy(), sub == null ? null : sub.getSubmittedAt(),
+                changes, note);
+    }
+
+    // ================= reviews and approval authority =================
+
+    /** Maker-checker: whoever submitted the reviewed form can't act on the review. Null if allowed. */
+    private String makerCheckerBlock(ClientConfig cfg, StageConfig stage, Map<String, FormSubmission> saved,
+                                     CurrentUser user) {
+        if (stage.reviews() == null) return null;
+        FormSubmission reviewed = saved.get(stage.reviews());
+        if (reviewed == null || !user.actor().equals(reviewed.getSubmittedBy())) return null;
+        return "Maker-checker: you submitted the " + cfg.forms().get(stage.reviews()).title()
+                + ", so another approver must complete the " + cfg.forms().get(stage.form()).title();
+    }
+
+    /** The amount in the stage's limit field must be within the user's approval limit. */
+    private void checkApprovalLimit(ClientConfig cfg, StageConfig stage, Map<String, Object> data, CurrentUser user) {
+        if (stage.limitField() == null) return;
+        BigDecimal limit = cfg.approvalLimit(user.username());
+        if (limit == null)
+            throw new ForbiddenActionException(user.username() + " has no approval authority");
+        BigDecimal amount = FormEngine.toNumber(data.get(stage.limitField()));
+        if (amount != null && amount.compareTo(limit) > 0)
+            throw new ForbiddenActionException("₹" + amount.toPlainString() + " is above your approval limit of ₹"
+                    + limit.toPlainString() + ". A higher authority must approve it.");
+    }
+
+    /** Read-only values of a submitted form that are different now (e.g. a valuation approved later). */
+    private List<FieldChange> changesSince(Application app, ClientConfig cfg, String formKey,
+                                           Map<String, FormSubmission> saved,
+                                           Map<String, Map<String, Object>> sources) {
+        FormSubmission sub = saved.get(formKey);
+        if (sub == null || sub.getStatus() != FormStatus.SUBMITTED) return List.of();
+
+        FormDef def = cfg.forms().get(formKey);
+        Map<String, Object> then = engine.read(sub.getData());
+        Map<String, Object> now = new LinkedHashMap<>(then);
+        engine.refreshReadonly(def, now, app, sources);
+
+        List<FieldChange> out = new ArrayList<>();
+        for (SectionDef sec : def.sections()) {
+            if (Boolean.TRUE.equals(sec.repeat())) continue;
+            for (FieldDef f : sec.fields())
+                if (Boolean.TRUE.equals(f.readonly()) && !FormEngine.same(then.get(f.key()), now.get(f.key())))
+                    out.add(new FieldChange(f.key(), f.label(), then.get(f.key()), now.get(f.key())));
+        }
+        return out;
     }
 
     // ================= helpers =================
@@ -165,7 +229,8 @@ public class FormService {
 
     /**
      * What a form can pre-fill from: stage forms (by key), track step forms (by form key),
-     * and "calc": the credit calculation and dedupe results for this application.
+     * integration results (pan, bureau, pennyDrop, aa) and "calc": the credit calculation
+     * and dedupe results for this application.
      */
     private Map<String, Map<String, Object>> sources(Application app, ClientConfig cfg,
                                                      Map<String, FormSubmission> saved) {
@@ -180,7 +245,16 @@ public class FormService {
                 }
             });
 
-        out.put("calc", calc(app, cfg, out.get(DEDUPE_FORM)));
+        // latest passed integration results: bureau.score, aa.avgMonthlyCredit, ...
+        integrations.latestResults(app.getId()).forEach((kind, response) -> out.put(kind.source(), response));
+
+        Map<String, Object> calc = calc(app, cfg, out.get(DEDUPE_FORM));
+        out.put("calc", calc);
+
+        // for a review stage: how many values changed since the reviewed form was submitted
+        StageConfig stage = cfg.stages().get(indexOf(cfg.stages(), app.getCurrentStage()));
+        if (stage.reviews() != null)
+            calc.put("changesSinceReview", changesSince(app, cfg, stage.reviews(), saved, out).size());
         return out;
     }
 

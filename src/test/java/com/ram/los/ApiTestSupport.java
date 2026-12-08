@@ -54,13 +54,20 @@ abstract class ApiTestSupport {
              "existingEmi":8000,"propertyValue":4000000,"loanAmount":2500000,
              "tenureMonths":240,"cibilScore":600}""";
 
+    /** The mock bureau reads 0300-0900 in a PAN's digits as the score: this PAN scores 600. */
+    protected static final String RISKY_PAN = "RISKY0600K";
+
     /** Sensible values for track steps, so a cleared valuation doesn't set the property value to 1. */
     protected static final Map<String, Object> REALISTIC = Map.of(
             "marketValue", 3000000, "distressValue", 2400000, "decision", "APPROVED");
 
-    /** A logged-in user, as if they presented a valid JWT. */
-    protected static RequestPostProcessor as(String client, String role) {
-        String username = client.toLowerCase() + "." + role.toLowerCase();
+    /**
+     * A logged-in user, as if they presented a valid JWT. "APPROVER" is the second credit
+     * user (e.g. nivara.approver): role CREDIT, but a different person from nivara.credit.
+     */
+    protected static RequestPostProcessor as(String client, String who) {
+        String role = "APPROVER".equals(who) ? "CREDIT" : who;
+        String username = client.toLowerCase() + "." + who.toLowerCase();
         return jwt().jwt(j -> j.subject(username).claim("role", role).claim("client", client))
                     .authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }
@@ -73,13 +80,40 @@ abstract class ApiTestSupport {
         return JsonPath.read(res, "$.id");
     }
 
-    /** Moves the file on, completing any form that is open at the current stage first. */
+    /**
+     * Moves the file on. First completes the open form, runs the integrations the stage
+     * requires, then submits the form again so it picks up their results.
+     */
     protected void move(int id, String client, String role, int times) throws Exception {
         for (int i = 0; i < times; i++) {
             completeOpenForm(id, client, role, Map.of());
+            if (runRequiredIntegrations(id, client, role) > 0)
+                completeOpenForm(id, client, role, Map.of());
             mvc.perform(post("/applications/{id}/move", id).with(as(client, role)))
                .andExpect(status().isOk());
         }
+    }
+
+    // ---------- integrations ----------
+
+    protected ResultActions runIntegration(int id, String client, String role, String kind) throws Exception {
+        return mvc.perform(post("/applications/{id}/integrations/{kind}", id, kind).with(as(client, role)));
+    }
+
+    /** Runs every integration the current stage requires that hasn't passed yet. Returns how many ran. */
+    protected int runRequiredIntegrations(int id, String client, String role) throws Exception {
+        String res = mvc.perform(get("/applications/{id}/integrations", id).with(as(client, role)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<Map<String, Object>> all = JsonPath.read(res, "$[*]");
+        int ran = 0;
+        for (Map<String, Object> i : all)
+            if (Boolean.TRUE.equals(i.get("requiredNow")) && Boolean.TRUE.equals(i.get("canRun"))
+                    && !"SUCCESS".equals(i.get("lastStatus"))) {
+                runIntegration(id, client, role, (String) i.get("kind")).andExpect(status().isOk());
+                ran++;
+            }
+        return ran;
     }
 
     // ---------- forms ----------

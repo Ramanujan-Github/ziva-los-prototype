@@ -238,7 +238,8 @@ public class TrackService {
             boolean editable = open && i == cur && st.role() == user.role();
             steps.add(new FormView(st.key(), st.title() != null ? st.title() : def.title(), t.getTrackType(),
                     st.role(), sub == null ? "NOT_STARTED" : sub.getStatus().name(), editable, def, data,
-                    sub == null ? null : sub.getSubmittedBy(), sub == null ? null : sub.getSubmittedAt()));
+                    sub == null ? null : sub.getSubmittedBy(), sub == null ? null : sub.getSubmittedAt(),
+                    List.of(), null));
         }
 
         String title = flow.title() != null ? flow.title() : t.getTrackType();

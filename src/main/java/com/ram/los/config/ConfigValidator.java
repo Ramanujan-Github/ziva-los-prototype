@@ -11,18 +11,22 @@ import java.util.regex.PatternSyntaxException;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
+import com.ram.los.config.LosProperties.ApproverConfig;
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.config.LosProperties.DocRequirement;
 import com.ram.los.config.LosProperties.DocumentsConfig;
 import com.ram.los.config.LosProperties.FieldDef;
 import com.ram.los.config.LosProperties.FormDef;
+import com.ram.los.config.LosProperties.IntegrationConfig;
 import com.ram.los.config.LosProperties.RuleConfig;
 import com.ram.los.config.LosProperties.SectionDef;
 import com.ram.los.config.LosProperties.StageConfig;
 import com.ram.los.config.LosProperties.TrackStepDef;
 import com.ram.los.enums.FieldType;
+import com.ram.los.enums.IntegrationKind;
 import com.ram.los.enums.RuleOp;
 import com.ram.los.service.FormEngine;
+import com.ram.los.service.IntegrationService;
 import com.ram.los.service.RuleEngine;
 
 import lombok.RequiredArgsConstructor;
@@ -34,6 +38,7 @@ import lombok.extern.slf4j.Slf4j;
 public class ConfigValidator implements InitializingBean {
 
     private final LosProperties props;
+    private final IntegrationService integrations;
 
     @Override
     public void afterPropertiesSet() {
@@ -102,8 +107,70 @@ public class ConfigValidator implements InitializingBean {
         // forms
         validateForms(p, c, errors);
         validateTrackFlows(p, c, errors);
+        validateApprovals(p, c, errors);
+        validateIntegrations(p, c, errors);
     }
-        private void validateTrackFlows(String p, ClientConfig c, List<String> errors) {
+
+    private void validateIntegrations(String p, ClientConfig c, List<String> errors) {
+        if (c.integrations() == null) return;
+        List<String> order = c.stages().stream().map(StageConfig::name).toList();
+        Set<IntegrationKind> seen = new HashSet<>();
+        for (IntegrationConfig ic : c.integrations()) {
+            String ip = p + "integration " + ic.kind() + ": ";
+            if (ic.kind() == null) { errors.add(p + "an integration has no kind"); continue; }
+            if (!seen.add(ic.kind())) errors.add(ip + "listed twice");
+            if (ic.role() == null) errors.add(ip + "missing role");
+            if (ic.provider() == null || !integrations.hasProvider(ic.kind(), ic.provider()))
+                errors.add(ip + "no provider called '" + ic.provider() + "'");
+            int from = order.indexOf(ic.fromStage());
+            if (from < 0) errors.add(ip + "from-stage '" + ic.fromStage() + "' is not a stage");
+            if (ic.requiredBy() != null) {
+                int req = order.indexOf(ic.requiredBy());
+                if (req < 0) errors.add(ip + "required-by '" + ic.requiredBy() + "' is not a stage");
+                else if (from >= 0 && req < from) errors.add(ip + "required-by comes before from-stage");
+            }
+        }
+    }
+
+    /** Reviews (maker-checker) and approval limits. */
+    private void validateApprovals(String p, ClientConfig c, List<String> errors) {
+        Map<String, FormDef> forms = c.forms() == null ? Map.of() : c.forms();
+        Set<String> earlierForms = new HashSet<>();
+        boolean needsApprovers = false;
+
+        for (StageConfig s : c.stages()) {
+            String sp = p + "stage " + s.name() + ": ";
+            if ((s.reviews() != null || s.limitField() != null) && s.form() == null)
+                errors.add(sp + "reviews / limit-field need a form on the stage");
+
+            if (s.reviews() != null && !earlierForms.contains(s.reviews()))
+                errors.add(sp + "reviews '" + s.reviews() + "' is not the form of an earlier stage");
+
+            if (s.limitField() != null && s.form() != null && forms.containsKey(s.form())) {
+                needsApprovers = true;
+                boolean ok = forms.get(s.form()).sections().stream()
+                        .filter(sec -> !Boolean.TRUE.equals(sec.repeat()) && sec.fields() != null)
+                        .flatMap(sec -> sec.fields().stream())
+                        .anyMatch(f -> s.limitField().equals(f.key()) && f.type() == FieldType.MONEY
+                                && Boolean.TRUE.equals(f.required()));
+                if (!ok) errors.add(sp + "limit-field '" + s.limitField() + "' must be a required MONEY field of its form");
+            }
+            if (s.form() != null) earlierForms.add(s.form());
+        }
+
+        if (c.approvers() != null) {
+            Set<String> users = new HashSet<>();
+            for (ApproverConfig a : c.approvers()) {
+                if (a.user() == null || a.user().isBlank()) errors.add(p + "an approver has no user");
+                else if (!users.add(a.user())) errors.add(p + "approver " + a.user() + " is listed twice");
+                if (a.limit() == null || a.limit().signum() <= 0) errors.add(p + "approver " + a.user() + " needs a positive limit");
+            }
+        }
+        if (needsApprovers && (c.approvers() == null || c.approvers().isEmpty()))
+            errors.add(p + "a stage has a limit-field but no approvers are configured");
+    }
+
+    private void validateTrackFlows(String p, ClientConfig c, List<String> errors) {
         if (c.trackFlows() == null || c.trackFlows().isEmpty()) return;
         Map<String, FormDef> forms = c.forms() == null ? Map.of() : c.forms();
 
@@ -249,6 +316,7 @@ public class ConfigValidator implements InitializingBean {
         String field = expr.substring(dot + 1);
         if (source.equals("app")) return FormEngine.BINDABLE.contains(field);
         if (source.equals("calc")) return FormEngine.CALC_FIELDS.contains(field);
+        if (IntegrationKind.bySource(source) != null) return true;     // integration result fields
         return formKeys.contains(source);
     }
 }

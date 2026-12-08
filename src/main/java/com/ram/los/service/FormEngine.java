@@ -43,7 +43,7 @@ public class FormEngine {
         /** Calculated values a form field can show with prefill: calc.<name>. FormService supplies them. */
     public static final Set<String> CALC_FIELDS = Set.of(
             "emi", "foirPercent", "ltvPercent", "maxByFoir", "maxByLtv", "eligibleAmount", "roi",
-            "dedupeMatches", "dedupeIds");
+            "dedupeMatches", "dedupeIds", "changesSinceReview");
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern PHONE = Pattern.compile("^[6-9][0-9]{9}$");
@@ -249,28 +249,33 @@ public class FormEngine {
             for (FieldDef f : s.fields()) {
                 if (f.bind() == null || data.get(f.key()) == null) continue;
                 if (!conditionMet(f.showIf(), data, data, app)) continue;
-                Object before = appValue(app, f.bind());
-                Object v = data.get(f.key());
                 try {
-                    switch (f.bind()) {
-                        case "applicantName" -> app.setApplicantName(v.toString());
-                        case "employmentType" -> app.setEmploymentType(EmploymentType.valueOf(v.toString()));
-                        case "income" -> app.setIncome(money(v));
-                        case "existingEmi" -> app.setExistingEmi(money(v));
-                        case "propertyValue" -> app.setPropertyValue(money(v));
-                        case "loanAmount" -> app.setLoanAmount(money(v));
-                        case "tenureMonths" -> app.setTenureMonths(toNumber(v).intValueExact());
-                        case "cibilScore" -> app.setCibilScore(toNumber(v).intValueExact());
-                        default -> { }
-                    }
+                    String change = setAppValue(app, f.bind(), data.get(f.key()));
+                    if (change != null) changes.add(change);
                 } catch (RuntimeException e) {
                     throw new FormValidationException(Map.of(f.key(), "Invalid value"));
                 }
-                Object after = appValue(app, f.bind());
-                if (!same(before, after)) changes.add(f.bind() + ": " + plain(before) + " -> " + plain(after));
             }
         }
         return changes;
+    }
+
+    /** Sets one application field. Returns "field: old -> new", or null if nothing changed. */
+    public String setAppValue(Application app, String key, Object v) {
+        Object before = appValue(app, key);
+        switch (key) {
+            case "applicantName" -> app.setApplicantName(v.toString());
+            case "employmentType" -> app.setEmploymentType(EmploymentType.valueOf(v.toString()));
+            case "income" -> app.setIncome(money(v));
+            case "existingEmi" -> app.setExistingEmi(money(v));
+            case "propertyValue" -> app.setPropertyValue(money(v));
+            case "loanAmount" -> app.setLoanAmount(money(v));
+            case "tenureMonths" -> app.setTenureMonths(toNumber(v).intValueExact());
+            case "cibilScore" -> app.setCibilScore(toNumber(v).intValueExact());
+            default -> throw new IllegalArgumentException("Unknown application field: " + key);
+        }
+        Object after = appValue(app, key);
+        return same(before, after) ? null : key + ": " + plain(before) + " -> " + plain(after);
     }
 
     // ================= helpers =================
@@ -284,9 +289,12 @@ public class FormEngine {
         return toNumber(v).setScale(2, RoundingMode.HALF_UP);
     }
 
-    private static boolean same(Object a, Object b) {
-        if (a instanceof BigDecimal x && b instanceof BigDecimal y) return x.compareTo(y) == 0;
-        return a == null ? b == null : a.equals(b);
+    /** Equal values: numbers compared by value (2500000 == 2500000.00), everything else as text. */
+    public static boolean same(Object a, Object b) {
+        if (a == null || b == null) return a == b;
+        BigDecimal x = toNumber(a), y = toNumber(b);
+        if (x != null && y != null) return x.compareTo(y) == 0;
+        return a.toString().equals(b.toString());
     }
 
     private static String plain(Object v) {

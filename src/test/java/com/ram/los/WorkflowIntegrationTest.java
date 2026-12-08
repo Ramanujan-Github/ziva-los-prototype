@@ -5,6 +5,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.not;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -101,7 +103,8 @@ class WorkflowIntegrationTest extends ApiTestSupport {
                         .content("{\"toStage\":\"DOC_VERIFICATION\",\"reason\":\"Salary slip unclear\"}"))
            .andExpect(jsonPath("$.currentStage").value("DOC_VERIFICATION"));
 
-        move(id, "NIVARA", "CREDIT", 3);                                  // -> SANCTION
+        move(id, "NIVARA", "CREDIT", 2);                                  // -> CREDIT_APPROVAL (CAM submitted)
+        move(id, "NIVARA", "APPROVER", 1);                                // approved by a second person -> SANCTION
 
         // disbursement blocked while tracks are pending
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "OPS")))
@@ -125,6 +128,7 @@ class WorkflowIntegrationTest extends ApiTestSupport {
     @Test
     void riskyApplicant_getsRuleTriggeredCreditVerification() throws Exception {
         int id = create("NIVARA", RISKY);
+        completeOpenForm(id, "NIVARA", "SALES", Map.of("pan", RISKY_PAN));   // bureau returns 600
         toVerification(id, "NIVARA", 3);
 
         mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))

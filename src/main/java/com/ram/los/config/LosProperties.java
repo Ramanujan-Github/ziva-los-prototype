@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import com.ram.los.enums.FieldType;
+import com.ram.los.enums.IntegrationKind;
 import com.ram.los.enums.Role;
 import com.ram.los.enums.RuleOp;
 
@@ -26,7 +27,16 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             DocumentsConfig documents,
             List<Role> creditVisibleTo,
             Map<String, FormDef> forms,
-            Map<String, TrackFlowDef> trackFlows) {
+            Map<String, TrackFlowDef> trackFlows,
+            List<ApproverConfig> approvers,
+            List<IntegrationConfig> integrations) {
+
+        /** The most this user may sanction, or null if they are not an approver. */
+        public BigDecimal approvalLimit(String username) {
+            if (approvers == null) return null;
+            return approvers.stream().filter(a -> a.user().equals(username))
+                    .map(ApproverConfig::limit).findFirst().orElse(null);
+        }
 
         /** The step-by-step process of a track type, or null if it is cleared by hand. */
         public TrackFlowDef flowFor(String trackType) {
@@ -40,8 +50,24 @@ public record LosProperties(Map<String, ClientConfig> clients) {
         }
     }
 
-    /** A workflow stage. 'form' (optional) must be submitted before the file can leave the stage. */
-    public record StageConfig(String name, Role role, String form) {}
+    /**
+     * A workflow stage. 'form' (optional) must be submitted before the file can leave the stage.
+     * 'reviews' names an earlier stage's form this stage checks: its author can't act here
+     * (maker-checker), and values that changed since it was submitted are shown.
+     * 'limitField' is a money field of this stage's form that must be within the user's approval limit.
+     */
+    public record StageConfig(String name, Role role, String form, String reviews, String limitField) {}
+
+    /** Someone who can approve loans, and up to how much. */
+    public record ApproverConfig(String user, BigDecimal limit) {}
+
+    /**
+     * An outside service a client uses. Who may run it, from which stage, and (optionally)
+     * the stage that can't be left until it has passed. 'provider' picks the implementation,
+     * e.g. "mock" now, a real vendor later.
+     */
+    public record IntegrationConfig(IntegrationKind kind, String provider, String fromStage, Role role,
+                                    String requiredBy) {}
 
     public record RuleConfig(String field, RuleOp op, String value, String track) {}
 

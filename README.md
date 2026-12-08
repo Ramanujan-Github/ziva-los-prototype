@@ -82,18 +82,32 @@ flowchart LR
 
 Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts use the password **`Demo@123`**.
 
-| Client | Sales | Credit | Ops |
-|---|---|---|---|
-| Nivara (home loans) | `nivara.sales` | `nivara.credit` | `nivara.ops` |
-| Varth (vehicle loans) | `varth.sales` | `varth.credit` | `varth.ops` |
+| Client | Sales | Credit | Approver | Ops |
+|---|---|---|---|---|
+| Nivara (home loans) | `nivara.sales` | `nivara.credit` | `nivara.approver` | `nivara.ops` |
+| Varth (vehicle loans) | `varth.sales` | `varth.credit` | – | `varth.ops` |
 
-**A 3-minute walkthrough**
+`nivara.approver` is a second credit user with a higher sanction limit (₹1 crore vs ₹25 lakh), used for maker-checker at Credit approval.
 
-1. Log in as `nivara.sales` → open **Ravi Kumar** → the credit panel shows FOIR above the limit and the maximum eligible amount
-2. Move him to Doc Verification → log in as `nivara.credit` → three tracks appear. Open **Suresh Babu**: he also has *Credit Verification*, triggered by a rule, with the reason shown.
-3. Send Ravi back with a reason → it appears in the audit trail with your name
-4. Move him to Sanction → log in as `nivara.ops` → disbursement is **blocked** until all tracks are cleared
-5. Log in as `varth.credit` → a different lender, a different (shorter) flow, the same code
+**A walkthrough of the Nivara flow**
+
+1. **Sales** (`nivara.sales`): create a file → Lead form → Login fee (each payment method has its own fields; must be PAID) → Application form, uploading documents → Document collection blocks until every required document is in
+2. **Credit** (`nivara.credit`): verify documents → the verification tracks start (Technical, Legal, RCU; Credit verification too if a rule fires, with the reason shown)
+3. **Tracks**: each runs Request (credit) → Report (`nivara.ops`) → Approval (credit). The approved valuation replaces the declared property value, so LTV updates
+4. **CAM** (`nivara.credit`): calculated eligibility, technical/legal/RCU results, dedupe on PAN, mandatory checks, deviations, recommendation
+5. **Credit approval** (`nivara.approver`): the CAM's author can't approve (maker-checker); the approver sees only what changed since the CAM and can sanction within their limit
+6. **Ops** (`nivara.ops`): disbursement stays blocked until every track has cleared
+7. **Integrations** (mock providers): PAN verification at Lead, bureau pull and penny drop at Application, Account Aggregator bank statements at CAM. Every call is logged with its result and timing; the bureau score replaces the declared CIBIL and drives the rules
+8. Log in as `varth.credit`: a different lender with a shorter flow and no forms — same code, different config
+
+**Demo inputs for the mock integrations**
+
+| To show | Use |
+|---|---|
+| PAN in someone else's name | a PAN ending in `Z`, e.g. `ABCDE1234Z` |
+| Invalid PAN | a PAN starting with `INVLD`, e.g. `INVLD1234K` |
+| Low bureau score (triggers credit verification) | digits 0300–0900 are the score, e.g. `RISKY0600K` → 600 |
+| Bank account not found / someone else's | account ending in `0000` / `9999` |
 
 ---
 

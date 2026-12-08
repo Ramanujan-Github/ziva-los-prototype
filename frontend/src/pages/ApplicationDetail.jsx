@@ -4,10 +4,16 @@ import { useAuth } from "../auth/AuthContext";
 import { api, errMsg, fmtDateTime, inr, label, openDocument, pct } from "../api";
 import FormPanel from "../components/FormPanel";
 import TrackPanel from "../components/TrackPanel";
+import IntegrationsPanel from "../components/IntegrationsPanel";
 
 const DOC_BADGE = { MISSING: "pending", VERIFIED: "cleared", REJECTED: "failed" };
 const FORM_BADGE = { SUBMITTED: "cleared", DRAFT: "", NOT_STARTED: "pending" };
 const DEFAULT_CREDIT_ROLES = ["CREDIT", "OPS"];
+
+const showValue = (v) =>
+  v === null || v === undefined || v === "" ? "-"
+    : typeof v === "number" ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 })
+    : label(String(v));
 
 export default function ApplicationDetail() {
   const { id } = useParams();
@@ -18,6 +24,7 @@ export default function ApplicationDetail() {
   const [history, setHistory] = useState([]);
   const [docs, setDocs] = useState(null);
   const [forms, setForms] = useState([]);
+  const [integrations, setIntegrations] = useState([]);
   const [credit, setCredit] = useState(null);
   const [err, setErr] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -30,18 +37,20 @@ export default function ApplicationDetail() {
 
   const load = useCallback(async () => {
     try {
-      const [a, t, h, d, f] = await Promise.all([
+      const [a, t, h, d, f, i] = await Promise.all([
         api.get(id),
         api.tracks(id),
         api.history(id),
         api.documents(id),
         api.forms(id),
+        api.integrations(id),
       ]);
       setApp(a);
       setTracks(t);
       setHistory(h);
       setDocs(d);
       setForms(f);
+      setIntegrations(i);
       setCredit(canSeeCredit ? await api.credit(id).catch(() => null) : null);
     } catch (e) {
       if (e?.response?.status === 404) setNotFound(true);
@@ -230,15 +239,39 @@ export default function ApplicationDetail() {
         </div>
       </div>
 
+      {/* Integrations: PAN, bureau, penny drop, bank statements */}
+      <IntegrationsPanel items={integrations} busy={busy}
+                         onRun={(kind) => act(() => api.runIntegration(app.id, kind))} />
+
       {/* Forms: the open one is expanded, earlier ones are read-only and collapsed */}
       {forms.map((f) => (
-        <details key={f.key} className="card form-card" open={f.editable}>
+        <details key={f.key} className="card form-card" open={f.editable || f.changes?.length > 0}>
           <summary>
             <b>{f.title}</b>{" "}
             <small className="muted">{label(f.stage)} · {f.owner}</small>{" "}
             <span className={`badge ${FORM_BADGE[f.status] ?? ""}`}>{label(f.status)}</span>
             {f.submittedBy && <small className="muted"> · submitted by {f.submittedBy}</small>}
           </summary>
+          {f.note && <p className="hint">{f.note}</p>}
+          {f.changes?.length > 0 && (
+            <div className="changes">
+              <b>Changed since it was submitted</b>
+              <table>
+                <thead>
+                  <tr><th>Value</th><th>Then</th><th>Now</th></tr>
+                </thead>
+                <tbody>
+                  {f.changes.map((c) => (
+                    <tr key={c.field}>
+                      <td>{c.label}</td>
+                      <td className="muted">{showValue(c.atSubmission)}</td>
+                      <td><b>{showValue(c.now)}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <FormPanel appId={app.id} form={f} app={app} onSaved={load} />
         </details>
       ))}

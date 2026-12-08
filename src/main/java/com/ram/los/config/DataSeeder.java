@@ -34,31 +34,43 @@ public class DataSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        if (users.count() > 0) return;   // already seeded
-
+        boolean firstRun = users.count() == 0;
         String hash = encoder.encode(DEMO_PASSWORD);
+
+        // users are added if missing, so new demo users also reach databases seeded earlier
+        int added = 0;
         for (String client : List.of("NIVARA", "VARTH")) {
-            for (Role role : Role.values()) {
-                AppUser u = new AppUser();
-                u.setUsername(client.toLowerCase() + "." + role.name().toLowerCase());
-                u.setPasswordHash(hash);
-                u.setFullName(client + " " + role);
-                u.setRole(role);
-                u.setClientId(client);
-                users.save(u);
-            }
+            String prefix = client.toLowerCase() + ".";
+            for (Role role : Role.values())
+                added += ensureUser(prefix + role.name().toLowerCase(), role, client, client + " " + role, hash);
+            // a second credit user with higher sanction authority (maker-checker on CAM)
+            added += ensureUser(prefix + "approver", Role.CREDIT, client, client + " APPROVER", hash);
         }
+        if (added > 0) log.info("Added {} demo user(s), password {}", added, DEMO_PASSWORD);
+        if (!firstRun) return;
 
         CurrentUser nivaraSales = new CurrentUser("nivara.sales", Role.SALES, "NIVARA");
         CurrentUser varthSales = new CurrentUser("varth.sales", Role.SALES, "VARTH");
 
-                wf.create(new CreateApplicationRequest("Ravi Kumar", EmploymentType.SALARIED,
+        wf.create(new CreateApplicationRequest("Ravi Kumar", EmploymentType.SALARIED,
                 bd("50000"), bd("5000"), bd("3000000"), bd("2000000"), 240, 720), nivaraSales);
         wf.create(new CreateApplicationRequest("Suresh Babu", EmploymentType.SELF_EMP,
                 bd("60000"), bd("8000"), bd("4000000"), bd("2500000"), 240, 600), nivaraSales);
         wf.create(new CreateApplicationRequest("Arun Raj", EmploymentType.SALARIED,
                 bd("40000"), bd("3000"), bd("900000"), bd("700000"), 60, 680), varthSales);
 
-        log.info("Seeded 6 demo users (password {}) and 3 applications", DEMO_PASSWORD);
+        log.info("Seeded 3 demo applications");
+    }
+
+    private int ensureUser(String username, Role role, String client, String fullName, String hash) {
+        if (users.findByUsername(username).isPresent()) return 0;
+        AppUser u = new AppUser();
+        u.setUsername(username);
+        u.setPasswordHash(hash);
+        u.setFullName(fullName);
+        u.setRole(role);
+        u.setClientId(client);
+        users.save(u);
+        return 1;
     }
 }

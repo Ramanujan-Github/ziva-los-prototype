@@ -3,7 +3,10 @@ import { Navigate, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { errMsg } from "../api";
 
-const DEMO_USERS = ["nivara.sales", "nivara.credit", "nivara.ops", "varth.sales", "varth.credit", "varth.ops"];
+const DEMO_USERS = [
+  "nivara.sales", "nivara.credit", "nivara.approver", "nivara.ops",
+  "varth.sales", "varth.credit", "varth.ops",
+];
 const SHOW_DEMO = import.meta.env.VITE_SHOW_DEMO_USERS !== "false";
 
 export default function Login() {

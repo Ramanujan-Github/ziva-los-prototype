@@ -41,6 +41,7 @@ public class WorkflowService {
     private final RuleEngine ruleEngine;
     private final DocumentService documentService;
     private final FormService formService;
+    private final IntegrationService integrationService;
 
     // ================= commands =================
 
@@ -85,6 +86,7 @@ public class WorkflowService {
         String from = app.getCurrentStage();
         documentService.checkBeforeLeaving(app, from);
         formService.checkBeforeLeaving(app, from);
+        integrationService.checkBeforeLeaving(app, from);
 
         String next = stages.get(idx + 1).name();
         if (next.equals(cfg.gateStage())) checkTracksCleared(id);

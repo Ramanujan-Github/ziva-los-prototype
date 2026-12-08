@@ -41,6 +41,7 @@ class FormIntegrationTest extends ApiTestSupport {
            .andExpect(jsonPath("$.detail", containsString("Lead details")));
 
         completeOpenForm(id, "NIVARA", "SALES", Map.of());
+        runRequiredIntegrations(id, "NIVARA", "SALES");                   // PAN verification
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
            .andExpect(jsonPath("$.currentStage").value("LOGIN_FEE"));
     }

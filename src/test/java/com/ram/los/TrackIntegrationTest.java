@@ -101,7 +101,8 @@ class TrackIntegrationTest extends ApiTestSupport {
 
     @Test
     void creditVerification_subChecksDependOnTheApplicant() throws Exception {
-        int id = create("NIVARA", RISKY);                                   // self-employed, CIBIL 600
+        int id = create("NIVARA", RISKY);                                   // self-employed
+        completeOpenForm(id, "NIVARA", "SALES", Map.of("pan", RISKY_PAN));   // bureau returns CIBIL 600
         toVerification(id, "NIVARA", 3);
 
         step(id, "NIVARA", "CREDIT_VERIF", "trigger", "CREDIT", Map.of(), true).andExpect(status().isOk());
