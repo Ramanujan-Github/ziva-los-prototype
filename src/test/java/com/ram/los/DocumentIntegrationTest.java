@@ -133,7 +133,7 @@ class DocumentIntegrationTest extends ApiTestSupport {
         // send back, re-upload, verify, move on
         mvc.perform(post("/applications/{id}/send-back", id).with(as("NIVARA", "CREDIT"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"toStage\":\"DOC_COLLECTION\",\"reason\":\"PAN re-upload needed\"}"))
+                        .content("{\"toStage\":\"DOC_COLLECTION\",\"reason\":\"PAN re-upload needed\",\"category\":\"DOCUMENT_UNCLEAR\"}"))
            .andExpect(status().isOk());
         upload(id, "NIVARA", "PAN");
         move(id, "NIVARA", "SALES", 1);

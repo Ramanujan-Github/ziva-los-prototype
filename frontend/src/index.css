@@ -134,3 +134,9 @@ textarea.invalid, select.invalid { border-color: #b91c1c; }
 /* integrations */
 .small { font-size: 12px; }
 .raw pre { background: #f6f7f9; border-radius: 6px; padding: 8px; font-size: 12px; max-width: 420px; overflow-x: auto; }
+/* reports (R7) */
+header .nav { color: inherit; opacity: 0.85; text-decoration: none; margin-right: 12px; }
+header .nav:hover { opacity: 1; text-decoration: underline; }
+.stat small { display: block; color: #6b7280; }
+.stat b { font-size: 26px; }
+select.suggested { border-color: #2b59c3; color: #2b59c3; }

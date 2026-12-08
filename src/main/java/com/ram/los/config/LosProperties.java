@@ -29,7 +29,8 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             Map<String, FormDef> forms,
             Map<String, TrackFlowDef> trackFlows,
             List<ApproverConfig> approvers,
-            List<IntegrationConfig> integrations) {
+            List<IntegrationConfig> integrations,
+            List<ReasonCategory> sendBackReasons) {
 
         /** The most this user may sanction, or null if they are not an approver. */
         public BigDecimal approvalLimit(String username) {
@@ -57,6 +58,12 @@ public record LosProperties(Map<String, ClientConfig> clients) {
      * 'limitField' is a money field of this stage's form that must be within the user's approval limit.
      */
     public record StageConfig(String name, Role role, String form, String reviews, String limitField) {}
+
+    /**
+     * A send-back reason category (R7). 'keywords' let old free-text remarks be sorted
+     * into categories for the report, and suggest a category while typing.
+     */
+    public record ReasonCategory(String code, String label, List<String> keywords) {}
 
     /** Someone who can approve loans, and up to how much. */
     public record ApproverConfig(String user, BigDecimal limit) {}

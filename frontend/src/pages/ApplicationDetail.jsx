@@ -10,6 +10,18 @@ const DOC_BADGE = { MISSING: "pending", VERIFIED: "cleared", REJECTED: "failed" 
 const FORM_BADGE = { SUBMITTED: "cleared", DRAFT: "", NOT_STARTED: "pending" };
 const DEFAULT_CREDIT_ROLES = ["CREDIT", "OPS"];
 
+/** R7: suggest a send-back category from the words in the reason (same keywords the report uses). */
+const suggestCategory = (text, categories) => {
+  if (!text || !categories?.length) return "";
+  const t = text.toLowerCase();
+  let best = "", bestHits = 0;
+  for (const c of categories) {
+    const hits = (c.keywords || []).filter((k) => t.includes(k.toLowerCase())).length;
+    if (hits > bestHits) { best = c.code; bestHits = hits; }
+  }
+  return best;
+};
+
 const showValue = (v) =>
   v === null || v === undefined || v === "" ? "-"
     : typeof v === "number" ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 })
@@ -31,6 +43,7 @@ export default function ApplicationDetail() {
   const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
+  const [category, setCategory] = useState("");
 
   const role = session.role;
   const canSeeCredit = (config?.creditVisibleTo ?? DEFAULT_CREDIT_ROLES).includes(role);
@@ -69,6 +82,7 @@ export default function ApplicationDetail() {
       await fn();
       setReason("");
       setTarget("");
+      setCategory("");
       await load();
     } catch (e) {
       setErr(errMsg(e));
@@ -104,6 +118,10 @@ export default function ApplicationDetail() {
   const docsMissing = docs ? docs.required - docs.uploaded : 0;
   const docsUnverified = docs ? docs.required - docs.verified : 0;
   const openForm = forms.find((f) => f.editable);
+  const reasonCategories = config.sendBackReasons ?? [];
+  const suggested = suggestCategory(reason, reasonCategories);
+  const chosenCategory = category || suggested;
+  const categoryLabel = (code) => reasonCategories.find((c) => c.code === code)?.label ?? label(code);
 
   return (
     <section>
@@ -207,21 +225,37 @@ export default function ApplicationDetail() {
                   onChange={(e) => setReason(e.target.value)}
                 />
                 {earlier.length > 0 && (
-                  <div className="row">
-                    <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                      <option value="">Send back to…</option>
-                      {earlier.map((s) => (
-                        <option key={s.name} value={s.name}>{label(s.name)}</option>
-                      ))}
-                    </select>
-                    <button
-                      className="ghost"
-                      disabled={busy || !target || !reason.trim()}
-                      onClick={() => act(() => api.sendBack(app.id, target, reason))}
-                    >
-                      Send back
-                    </button>
-                  </div>
+                  <>
+                    {reasonCategories.length > 0 && (
+                      <select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        className={!category && suggested ? "suggested" : ""}
+                      >
+                        <option value="">
+                          {suggested ? `Category: ${categoryLabel(suggested)} (suggested)` : "Reason category…"}
+                        </option>
+                        {reasonCategories.map((c) => (
+                          <option key={c.code} value={c.code}>{c.label}</option>
+                        ))}
+                      </select>
+                    )}
+                    <div className="row">
+                      <select value={target} onChange={(e) => setTarget(e.target.value)}>
+                        <option value="">Send back to…</option>
+                        {earlier.map((s) => (
+                          <option key={s.name} value={s.name}>{label(s.name)}</option>
+                        ))}
+                      </select>
+                      <button
+                        className="ghost"
+                        disabled={busy || !target || !reason.trim() || (reasonCategories.length > 0 && !chosenCategory)}
+                        onClick={() => act(() => api.sendBack(app.id, target, reason, chosenCategory))}
+                      >
+                        Send back
+                      </button>
+                    </div>
+                  </>
                 )}
                 <button
                   className="danger"
@@ -392,6 +426,7 @@ export default function ApplicationDetail() {
               {h.fromStage && h.fromStage !== h.toStage ? `${label(h.fromStage)} → ` : ""}
               {label(h.toStage)}{" "}
               <span className="muted">by {h.actedBy}</span>
+              {h.category && <span className="badge"> {categoryLabel(h.category)}</span>}
               {h.reason && <em> · “{h.reason}”</em>}
             </li>
           ))}

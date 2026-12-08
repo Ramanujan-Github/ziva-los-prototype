@@ -18,6 +18,7 @@ import com.ram.los.config.LosProperties.DocumentsConfig;
 import com.ram.los.config.LosProperties.FieldDef;
 import com.ram.los.config.LosProperties.FormDef;
 import com.ram.los.config.LosProperties.IntegrationConfig;
+import com.ram.los.config.LosProperties.ReasonCategory;
 import com.ram.los.config.LosProperties.RuleConfig;
 import com.ram.los.config.LosProperties.SectionDef;
 import com.ram.los.config.LosProperties.StageConfig;
@@ -109,6 +110,18 @@ public class ConfigValidator implements InitializingBean {
         validateTrackFlows(p, c, errors);
         validateApprovals(p, c, errors);
         validateIntegrations(p, c, errors);
+        validateReasons(p, c, errors);
+    }
+
+    private void validateReasons(String p, ClientConfig c, List<String> errors) {
+        if (c.sendBackReasons() == null) return;
+        Set<String> codes = new HashSet<>();
+        for (ReasonCategory r : c.sendBackReasons()) {
+            if (r.code() == null || r.code().isBlank()) { errors.add(p + "a send-back reason has no code"); continue; }
+            if (r.code().length() > 40) errors.add(p + "send-back reason " + r.code() + " is longer than 40 characters");
+            if (!codes.add(r.code())) errors.add(p + "send-back reason " + r.code() + " is listed twice");
+            if (r.label() == null || r.label().isBlank()) errors.add(p + "send-back reason " + r.code() + " has no label");
+        }
     }
 
     private void validateIntegrations(String p, ClientConfig c, List<String> errors) {

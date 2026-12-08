@@ -30,6 +30,15 @@ los:
         - { kind: BUREAU_PULL, provider: mock, from-stage: APPLICATION, role: SALES, required-by: APPLICATION }
         - { kind: PENNY_DROP, provider: mock, from-stage: APPLICATION, role: SALES }
         - { kind: ACCOUNT_AGGREGATOR, provider: mock, from-stage: CAM, role: CREDIT, required-by: CAM }
+      # R7: every send-back needs one of these categories. Keywords sort old free-text remarks.
+      send-back-reasons:
+        - { code: DOCUMENT_MISSING, label: "Document missing", keywords: [missing, not uploaded, not submitted, pending document] }
+        - { code: DOCUMENT_UNCLEAR, label: "Document unclear or invalid", keywords: [unclear, blurred, blurry, illegible, expired, not readable, re-upload] }
+        - { code: INCOME_MISMATCH, label: "Income mismatch", keywords: [income, salary, itr, turnover, foir] }
+        - { code: PROPERTY_ISSUE, label: "Property / valuation issue", keywords: [property, valuation, title, legal, encumbrance] }
+        - { code: KYC_ISSUE, label: "KYC / identity issue", keywords: [kyc, pan, aadhaar, address proof, name mismatch] }
+        - { code: DATA_ENTRY_ERROR, label: "Data entry error", keywords: [typo, wrong, incorrect, data entry] }
+        - { code: OTHER, label: "Other", keywords: [] }
       # who can sanction, and up to how much (in production this comes from the user master)
       approvers:
         - { user: nivara.credit, limit: 2500000 }

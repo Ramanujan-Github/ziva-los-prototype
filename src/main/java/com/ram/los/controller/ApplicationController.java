@@ -64,7 +64,7 @@ public class ApplicationController {
     public ApplicationResponse sendBack(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                                         @Valid @RequestBody ReasonRequest req) {
         return ApplicationResponse.from(
-                workflow.sendBack(id, req.toStage(), req.reason(), CurrentUser.from(jwt)));
+                workflow.sendBack(id, req.toStage(), req.reason(), req.category(), CurrentUser.from(jwt)));
     }
 
     @PostMapping("/applications/{id}/reject")

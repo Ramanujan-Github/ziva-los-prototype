@@ -39,7 +39,9 @@ export const api = {
   get: (id) => data(http.get(`/applications/${id}`)),
   create: (body) => data(http.post("/applications", body)),
   move: (id) => data(http.post(`/applications/${id}/move`)),
-  sendBack: (id, toStage, reason) => data(http.post(`/applications/${id}/send-back`, { toStage, reason })),
+  sendBack: (id, toStage, reason, category) =>
+    data(http.post(`/applications/${id}/send-back`, { toStage, reason, category: category || null })),
+  sendBackReport: () => data(http.get("/reports/send-backs")),
   reject: (id, reason) => data(http.post(`/applications/${id}/reject`, { reason })),
 
   tracks: (id) => data(http.get(`/applications/${id}/tracks`)),

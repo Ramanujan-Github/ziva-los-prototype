@@ -25,6 +25,7 @@ public class StageHistory {
     private HistoryAction action;
 
     private String reason;
+    private String category;     // send-back reason category (R7)
     private String actedBy;
     private LocalDateTime actedAt;
 }

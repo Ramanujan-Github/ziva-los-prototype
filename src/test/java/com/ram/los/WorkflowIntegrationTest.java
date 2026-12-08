@@ -100,7 +100,7 @@ class WorkflowIntegrationTest extends ApiTestSupport {
            .andExpect(status().isBadRequest());
         mvc.perform(post("/applications/{id}/send-back", id).with(as("NIVARA", "CREDIT"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"toStage\":\"DOC_VERIFICATION\",\"reason\":\"Salary slip unclear\"}"))
+                        .content("{\"toStage\":\"DOC_VERIFICATION\",\"reason\":\"Salary slip unclear\",\"category\":\"DOCUMENT_UNCLEAR\"}"))
            .andExpect(jsonPath("$.currentStage").value("DOC_VERIFICATION"));
 
         move(id, "NIVARA", "CREDIT", 2);                                  // -> CREDIT_APPROVAL (CAM submitted)

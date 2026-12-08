@@ -5,6 +5,7 @@ import Login from "./pages/Login";
 import Queue from "./pages/Queue";
 import NewApplication from "./pages/NewApplication";
 import ApplicationDetail from "./pages/ApplicationDetail";
+import Reports from "./pages/Reports";
 
 function RequireAuth({ children }) {
   const { session } = useAuth();
@@ -19,6 +20,7 @@ export default function App() {
         <Route index element={<Queue />} />
         <Route path="applications/new" element={<NewApplication />} />
         <Route path="applications/:id" element={<ApplicationDetail />} />
+        <Route path="reports" element={<Reports />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

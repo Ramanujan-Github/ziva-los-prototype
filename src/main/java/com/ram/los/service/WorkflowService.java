@@ -18,6 +18,7 @@ import com.ram.los.enums.AppStatus;
 import com.ram.los.enums.HistoryAction;
 import com.ram.los.enums.Role;
 import com.ram.los.enums.TrackStatus;
+import com.ram.los.exception.BadRequestException;
 import com.ram.los.exception.ForbiddenActionException;
 import com.ram.los.exception.NotFoundException;
 import com.ram.los.exception.WorkflowException;
@@ -102,11 +103,20 @@ public class WorkflowService {
     }
 
     @Transactional
-    public Application sendBack(Long id, String toStage, String reason, CurrentUser user) {
+    public Application sendBack(Long id, String toStage, String reason, String category, CurrentUser user) {
         if (toStage == null || toStage.isBlank()) throw new WorkflowException("toStage is required");
 
         Application app = getApplication(id, user);
-        List<StageConfig> stages = configFor(app.getClientId()).stages();
+        ClientConfig cfg = configFor(app.getClientId());
+        List<StageConfig> stages = cfg.stages();
+
+        // R7: a reason category is required when the client has defined them
+        if (cfg.sendBackReasons() != null && !cfg.sendBackReasons().isEmpty()) {
+            if (category == null || category.isBlank())
+                throw new BadRequestException("Choose a reason category for the send-back");
+            if (cfg.sendBackReasons().stream().noneMatch(c -> c.code().equals(category)))
+                throw new BadRequestException("Unknown reason category: " + category);
+        }
 
         checkActive(app);
         int current = indexOf(stages, app.getCurrentStage());
@@ -118,7 +128,8 @@ public class WorkflowService {
         app.setCurrentStage(toStage);
         appRepo.save(app);
 
-        record(id, from, toStage, HistoryAction.SEND_BACK, reason.trim(), user.actor());
+        record(id, from, toStage, HistoryAction.SEND_BACK, reason.trim(), user.actor(),
+                category == null || category.isBlank() ? null : category);
         log.info("Application {} sent back {} -> {} by {}: {}", id, from, toStage, user.username(), reason);
         return app;
     }
@@ -220,7 +231,13 @@ public class WorkflowService {
     }
 
     private void record(Long appId, String from, String to, HistoryAction action, String reason, String by) {
+        record(appId, from, to, action, reason, by, null);
+    }
+
+    private void record(Long appId, String from, String to, HistoryAction action, String reason, String by,
+                        String category) {
         StageHistory h = new StageHistory();
+        h.setCategory(category);
         h.setApplicationId(appId);
         h.setFromStage(from);
         h.setToStage(to);

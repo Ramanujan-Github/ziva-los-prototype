@@ -98,7 +98,8 @@ Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts
 5. **Credit approval** (`nivara.approver`): the CAM's author can't approve (maker-checker); the approver sees only what changed since the CAM and can sanction within their limit
 6. **Ops** (`nivara.ops`): disbursement stays blocked until every track has cleared
 7. **Integrations** (mock providers): PAN verification at Lead, bureau pull and penny drop at Application, Account Aggregator bank statements at CAM. Every call is logged with its result and timing; the bureau score replaces the declared CIBIL and drives the rules
-8. Log in as `varth.credit`: a different lender with a shorter flow and no forms — same code, different config
+8. **Send-backs** need a reason category (one is suggested from the words typed); **Reports** shows send-backs by stage and reason, and sorts old free-text remarks into categories by keyword
+9. Log in as `varth.credit`: a different lender with a shorter flow and no forms — same code, different config
 
 **Demo inputs for the mock integrations**
 
