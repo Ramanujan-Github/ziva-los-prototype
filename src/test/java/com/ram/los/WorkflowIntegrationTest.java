@@ -1,11 +1,17 @@
 package com.ram.los;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.not;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
-
-import static org.hamcrest.Matchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class WorkflowIntegrationTest extends ApiTestSupport {
 
@@ -45,12 +51,23 @@ class WorkflowIntegrationTest extends ApiTestSupport {
            .andExpect(status().isForbidden());
     }
 
+    @Test
+    void creditAssessment_hiddenFromSales() throws Exception {
+        int id = create("NIVARA", RAVI);
+
+        mvc.perform(get("/applications/{id}/credit", id).with(as("NIVARA", "SALES")))
+           .andExpect(status().isForbidden());
+        mvc.perform(get("/applications/{id}/credit", id).with(as("NIVARA", "CREDIT")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.emi").exists());
+    }
+
     // ---------- workflow ----------
 
     @Test
     void fullNivaraFlow_withDocuments_sendBack_gate_andDisbursal() throws Exception {
         int id = create("NIVARA", RAVI);
-        move(id, "NIVARA", "SALES", 2);                                   // -> DOC_COLLECTION
+        move(id, "NIVARA", "SALES", 3);                                   // -> DOC_COLLECTION
 
         // can't leave collection without documents
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
@@ -100,17 +117,17 @@ class WorkflowIntegrationTest extends ApiTestSupport {
            .andExpect(jsonPath("$.currentStage").value("DISBURSED"))
            .andExpect(jsonPath("$.status").value("COMPLETED"));
 
-        // audit trail names the people who acted, including document events
+        // audit trail names the people who acted, including document and form events
         mvc.perform(get("/applications/{id}/history", id).with(as("NIVARA", "OPS")))
            .andExpect(jsonPath("$[*].actedBy", hasItem("nivara.credit [CREDIT]")))
-           .andExpect(jsonPath("$[*].action", hasItems("DOC_UPLOADED", "DOC_VERIFIED")))
+           .andExpect(jsonPath("$[*].action", hasItems("DOC_UPLOADED", "DOC_VERIFIED", "FORM_SUBMITTED")))
            .andExpect(jsonPath("$[?(@.action=='SEND_BACK')].reason", hasItem("Salary slip unclear")));
     }
 
     @Test
     void riskyApplicant_getsRuleTriggeredCreditVerification() throws Exception {
         int id = create("NIVARA", RISKY);
-        toVerification(id, "NIVARA", 2);
+        toVerification(id, "NIVARA", 3);
 
         mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))
            .andExpect(jsonPath("$[*].trackType", hasItem("CREDIT_VERIF")))
@@ -139,16 +156,7 @@ class WorkflowIntegrationTest extends ApiTestSupport {
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
            .andExpect(status().isConflict());
     }
-    @Test
-    void creditAssessment_hiddenFromSales() throws Exception {
-        int id = create("NIVARA", RAVI);
 
-        mvc.perform(get("/applications/{id}/credit", id).with(as("NIVARA", "SALES")))
-           .andExpect(status().isForbidden());
-        mvc.perform(get("/applications/{id}/credit", id).with(as("NIVARA", "CREDIT")))
-           .andExpect(status().isOk())
-           .andExpect(jsonPath("$.emi").exists());
-    }
     // ---------- validation ----------
 
     @Test

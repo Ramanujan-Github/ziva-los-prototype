@@ -1,16 +1,32 @@
 package com.ram.los.config;
 
-import com.ram.los.config.LosProperties.ClientConfig;
-import com.ram.los.config.LosProperties.RuleConfig;
-import com.ram.los.config.LosProperties.StageConfig;
-import com.ram.los.enums.RuleOp;
-import com.ram.los.service.RuleEngine;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
+import com.ram.los.config.LosProperties.*;
+import com.ram.los.config.LosProperties.ClientConfig;
+import com.ram.los.config.LosProperties.DocRequirement;
+import com.ram.los.config.LosProperties.DocumentsConfig;
+import com.ram.los.config.LosProperties.FieldDef;
+import com.ram.los.config.LosProperties.FormDef;
+import com.ram.los.config.LosProperties.RuleConfig;
+import com.ram.los.config.LosProperties.SectionDef;
+import com.ram.los.config.LosProperties.StageConfig;
+import com.ram.los.enums.FieldType;
+import com.ram.los.enums.RuleOp;
+import com.ram.los.service.FormService;
+import com.ram.los.service.RuleEngine;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Component
@@ -57,32 +73,9 @@ public class ConfigValidator implements InitializingBean {
         if (gs < 0) errors.add(p + "gate-stage '" + c.gateStage() + "' is not a stage");
         if (ts >= 0 && gs >= 0 && gs <= ts) errors.add(p + "gate-stage must come after track-start-stage");
 
+        // documents
+        validateDocuments(p, c, order, errors);
 
-                // documents
-        LosProperties.DocumentsConfig d = c.documents();
-        if (d != null) {
-            int us = order.indexOf(d.uploadStage());
-            int vs = order.indexOf(d.verifyStage());
-            if (us < 0) errors.add(p + "documents.upload-stage '" + d.uploadStage() + "' is not a stage");
-            if (vs < 0) errors.add(p + "documents.verify-stage '" + d.verifyStage() + "' is not a stage");
-            if (us >= 0 && vs >= 0 && vs <= us) errors.add(p + "documents.verify-stage must come after upload-stage");
-            if (d.required() == null || d.required().isEmpty()) {
-                errors.add(p + "documents.required is empty");
-            } else {
-                Set<String> docTypes = new HashSet<>();
-                for (LosProperties.DocRequirement r : d.required()) {
-                    if (r.type() == null || r.type().isBlank()) { errors.add(p + "a document has no type"); continue; }
-                    if (!docTypes.add(r.type())) errors.add(p + "duplicate document " + r.type());
-                    if (r.label() == null || r.label().isBlank()) errors.add(p + "document " + r.type() + " has no label");
-                    if (r.when() != null) {
-                        if (!RuleEngine.SUPPORTED_FIELDS.contains(r.when().field()))
-                            errors.add(p + "document " + r.type() + ": condition field '" + r.when().field() + "' not supported");
-                        if (r.when().op() == null)
-                            errors.add(p + "document " + r.type() + ": condition has no op");
-                    }
-                }
-            }
-        }
         // tracks
         if (c.tracks() == null || c.tracks().isEmpty()) errors.add(p + "needs at least 1 track");
         else if (new HashSet<>(c.tracks()).size() != c.tracks().size()) errors.add(p + "duplicate tracks");
@@ -105,5 +98,100 @@ public class ConfigValidator implements InitializingBean {
                 if (r.track() == null || r.track().isBlank()) errors.add(p + "rule on " + r.field() + " has no track");
             }
         }
+
+        // forms
+        validateForms(p, c, errors);
+    }
+
+    private void validateDocuments(String p, ClientConfig c, List<String> order, List<String> errors) {
+        DocumentsConfig d = c.documents();
+        if (d == null) return;
+
+        int us = order.indexOf(d.uploadStage());
+        int cs = order.indexOf(d.collectStageOrUpload());
+        int vs = order.indexOf(d.verifyStage());
+        if (us < 0) errors.add(p + "documents.upload-stage '" + d.uploadStage() + "' is not a stage");
+        if (cs < 0) errors.add(p + "documents.collect-stage '" + d.collectStageOrUpload() + "' is not a stage");
+        if (vs < 0) errors.add(p + "documents.verify-stage '" + d.verifyStage() + "' is not a stage");
+        if (us >= 0 && cs >= 0 && cs < us) errors.add(p + "documents.collect-stage must not come before upload-stage");
+        if (cs >= 0 && vs >= 0 && vs <= cs) errors.add(p + "documents.verify-stage must come after collect-stage");
+
+        if (d.required() == null || d.required().isEmpty()) {
+            errors.add(p + "documents.required is empty");
+            return;
+        }
+        Set<String> docTypes = new HashSet<>();
+        for (DocRequirement r : d.required()) {
+            if (r.type() == null || r.type().isBlank()) { errors.add(p + "a document has no type"); continue; }
+            if (!docTypes.add(r.type())) errors.add(p + "duplicate document " + r.type());
+            if (r.label() == null || r.label().isBlank()) errors.add(p + "document " + r.type() + " has no label");
+            if (r.when() != null) {
+                if (!RuleEngine.SUPPORTED_FIELDS.contains(r.when().field()))
+                    errors.add(p + "document " + r.type() + ": condition field '" + r.when().field() + "' not supported");
+                if (r.when().op() == null)
+                    errors.add(p + "document " + r.type() + ": condition has no op");
+            }
+        }
+    }
+
+    private void validateForms(String p, ClientConfig c, List<String> errors) {
+        Map<String, FormDef> forms = c.forms() == null ? Map.of() : c.forms();
+
+        for (StageConfig s : c.stages())
+            if (s.form() != null && !forms.containsKey(s.form()))
+                errors.add(p + "stage " + s.name() + " uses unknown form '" + s.form() + "'");
+
+        forms.forEach((formKey, def) -> {
+            String fp = p + "form " + formKey + ": ";
+            if (def.title() == null || def.title().isBlank()) errors.add(fp + "missing title");
+            if (def.sections() == null || def.sections().isEmpty()) { errors.add(fp + "no sections"); return; }
+
+            Set<String> topKeys = new HashSet<>();
+            for (SectionDef sec : def.sections()) {
+                boolean repeat = Boolean.TRUE.equals(sec.repeat());
+                if (sec.fields() == null || sec.fields().isEmpty()) {
+                    errors.add(fp + "section '" + sec.title() + "' has no fields");
+                    continue;
+                }
+                if (repeat) {
+                    if (sec.key() == null || sec.key().isBlank()) errors.add(fp + "repeat section '" + sec.title() + "' needs a key");
+                    else if (!topKeys.add(sec.key())) errors.add(fp + "duplicate key " + sec.key());
+                    if (sec.minItems() != null && sec.maxItems() != null && sec.minItems() > sec.maxItems())
+                        errors.add(fp + "section " + sec.key() + " has minItems > maxItems");
+                }
+                Set<String> itemKeys = new HashSet<>();
+                for (FieldDef f : sec.fields()) {
+                    if (f.key() == null || f.key().isBlank()) { errors.add(fp + "a field has no key"); continue; }
+                    boolean unique = repeat ? itemKeys.add(f.key()) : topKeys.add(f.key());
+                    if (!unique) errors.add(fp + "duplicate field " + f.key());
+                    if (f.type() == null) errors.add(fp + "field " + f.key() + " has no type");
+                    if (f.label() == null || f.label().isBlank()) errors.add(fp + "field " + f.key() + " has no label");
+                    if (f.type() == FieldType.SELECT && (f.options() == null || f.options().isEmpty()))
+                        errors.add(fp + "select " + f.key() + " has no options");
+                    if (f.type() == FieldType.SELECT && f.requiredValue() != null && f.options() != null
+                            && !f.options().contains(f.requiredValue()))
+                        errors.add(fp + "field " + f.key() + ": requiredValue is not one of its options");
+                    if (f.bind() != null) {
+                        if (repeat) errors.add(fp + "field " + f.key() + ": bind is not allowed inside a repeat section");
+                        else if (!FormService.BINDABLE.contains(f.bind()))
+                            errors.add(fp + "field " + f.key() + ": cannot bind to '" + f.bind() + "'");
+                    }
+                    if (f.prefill() != null && !validPrefill(f.prefill(), forms.keySet()))
+                        errors.add(fp + "field " + f.key() + ": bad prefill '" + f.prefill() + "'");
+                    if (f.pattern() != null) {
+                        try { Pattern.compile(f.pattern()); }
+                        catch (PatternSyntaxException e) { errors.add(fp + "field " + f.key() + ": invalid pattern"); }
+                    }
+                }
+            }
+        });
+    }
+
+    private boolean validPrefill(String expr, Set<String> formKeys) {
+        int dot = expr.indexOf('.');
+        if (dot <= 0) return false;
+        String source = expr.substring(0, dot);
+        String field = expr.substring(dot + 1);
+        return source.equals("app") ? FormService.BINDABLE.contains(field) : formKeys.contains(source);
     }
 }

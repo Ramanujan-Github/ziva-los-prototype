@@ -1,15 +1,24 @@
 package com.ram.los;
 
-import com.jayway.jsonpath.JsonPath;
+import java.util.List;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.List;
-
-import static org.hamcrest.Matchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.jayway.jsonpath.JsonPath;
 
 class DocumentIntegrationTest extends ApiTestSupport {
 
@@ -29,15 +38,30 @@ class DocumentIntegrationTest extends ApiTestSupport {
     }
 
     @Test
-    void uploads_onlyAtUploadStage_andOnlyBySales() throws Exception {
+    void uploads_areOpenFromApplication_andDueByDocCollection() throws Exception {
+        int id = create("NIVARA", RAVI);
+        move(id, "NIVARA", "SALES", 2);                                    // -> APPLICATION
+        upload(id, "NIVARA", "PAN");                                       // allowed already
+
+        move(id, "NIVARA", "SALES", 1);                                    // -> DOC_COLLECTION
+        mvc.perform(get("/applications/{id}/documents", id).with(as("NIVARA", "SALES")))
+           .andExpect(jsonPath("$.items[?(@.type=='PAN')].status", hasItem("UPLOADED")));
+
+        mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.detail", containsString("Upload required documents")));
+    }
+
+    @Test
+    void uploads_notOpenBeforeApplication_andOnlyForSales() throws Exception {
         int id = create("NIVARA", RAVI);                                  // at LEAD
 
         mvc.perform(multipart("/applications/{id}/documents/PAN", id)
                         .file(new MockMultipartFile("file", "pan.pdf", "application/pdf", PDF))
                         .with(as("NIVARA", "SALES")))
-           .andExpect(status().isConflict());                              // wrong stage
+           .andExpect(status().isConflict());                              // too early
 
-        move(id, "NIVARA", "SALES", 2);                                    // -> DOC_COLLECTION
+        move(id, "NIVARA", "SALES", 3);                                    // -> DOC_COLLECTION
 
         mvc.perform(multipart("/applications/{id}/documents/PAN", id)
                         .file(new MockMultipartFile("file", "pan.pdf", "application/pdf", PDF))
@@ -48,7 +72,7 @@ class DocumentIntegrationTest extends ApiTestSupport {
     @Test
     void fakeFiles_andUnknownTypes_areRejected() throws Exception {
         int id = create("NIVARA", RAVI);
-        move(id, "NIVARA", "SALES", 2);
+        move(id, "NIVARA", "SALES", 3);
 
         // a text file renamed to .pdf
         mvc.perform(multipart("/applications/{id}/documents/PAN", id)
@@ -67,7 +91,7 @@ class DocumentIntegrationTest extends ApiTestSupport {
     @Test
     void uploadedFile_canBeDownloaded() throws Exception {
         int id = create("NIVARA", RAVI);
-        move(id, "NIVARA", "SALES", 2);
+        move(id, "NIVARA", "SALES", 3);
         upload(id, "NIVARA", "PAN");
 
         int docId = JsonPath.<List<Integer>>read(checklist(id, "NIVARA"),
@@ -82,7 +106,7 @@ class DocumentIntegrationTest extends ApiTestSupport {
     @Test
     void rejectedDocument_blocksVerification_untilReuploaded() throws Exception {
         int id = create("NIVARA", RAVI);
-        toVerification(id, "NIVARA", 2);                                  // at DOC_VERIFICATION
+        toVerification(id, "NIVARA", 3);                                  // at DOC_VERIFICATION
 
         int panId = JsonPath.<List<Integer>>read(checklist(id, "NIVARA"),
                 "$.items[?(@.type=='PAN')].documentId").get(0);

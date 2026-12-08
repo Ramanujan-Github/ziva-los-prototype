@@ -1,0 +1,30 @@
+package com.ram.los.controller;
+
+import com.ram.los.dto.FormView;
+import com.ram.los.dto.SaveFormRequest;
+import com.ram.los.security.CurrentUser;
+import com.ram.los.service.FormService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequiredArgsConstructor
+public class FormController {
+
+    private final FormService forms;
+
+    @GetMapping("/applications/{id}/forms")
+    public List<FormView> list(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return forms.forms(id, CurrentUser.from(jwt));
+    }
+
+    @PutMapping("/applications/{id}/forms/{key}")
+    public FormView save(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+                         @PathVariable String key, @RequestBody SaveFormRequest req) {
+        return forms.save(id, key, req.data(), req.submit(), CurrentUser.from(jwt));
+    }
+}

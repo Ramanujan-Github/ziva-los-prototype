@@ -41,6 +41,12 @@ export const api = {
   move: (id) => data(http.post(`/applications/${id}/move`)),
   sendBack: (id, toStage, reason) => data(http.post(`/applications/${id}/send-back`, { toStage, reason })),
   reject: (id, reason) => data(http.post(`/applications/${id}/reject`, { reason })),
+
+  tracks: (id) => data(http.get(`/applications/${id}/tracks`)),
+  history: (id) => data(http.get(`/applications/${id}/history`)),
+  credit: (id) => data(http.get(`/applications/${id}/credit`)),
+  updateTrack: (trackId, status) => data(http.patch(`/tracks/${trackId}`, null, { params: { status } })),
+
   documents: (id) => data(http.get(`/applications/${id}/documents`)),
   uploadDocument: (id, type, file) => {
     const form = new FormData();
@@ -49,14 +55,15 @@ export const api = {
   },
   verifyDocument: (docId) => data(http.post(`/documents/${docId}/verify`)),
   rejectDocument: (docId, reason) => data(http.post(`/documents/${docId}/reject`, { reason })),
-  tracks: (id) => data(http.get(`/applications/${id}/tracks`)),
-  history: (id) => data(http.get(`/applications/${id}/history`)),
-  credit: (id) => data(http.get(`/applications/${id}/credit`)),
-  updateTrack: (trackId, status) => data(http.patch(`/tracks/${trackId}`, null, { params: { status } })),
+
+  forms: (id) => data(http.get(`/applications/${id}/forms`)),
+  saveForm: (id, key, values, submit) =>
+    data(http.put(`/applications/${id}/forms/${key}`, { data: values, submit })),
 };
+
 /** Opens a protected file in a new tab (the request needs the auth header, so a plain link won't work). */
 export async function openDocument(docId) {
-  const tab = window.open("", "_blank");      // open first, synchronously, so popup blockers allow it
+  const tab = window.open("", "_blank"); // open first, synchronously, so popup blockers allow it
   try {
     const res = await http.get(`/documents/${docId}/file`, { responseType: "blob" });
     const url = URL.createObjectURL(res.data);

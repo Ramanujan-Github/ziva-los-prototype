@@ -7,15 +7,16 @@ los:
       gate-stage: DISBURSED
       max-foir: 0.5
       max-ltv: 0.8
-      tracks: [CAM, RCU, LEGAL]
       credit-visible-to: [CREDIT, OPS]
+      tracks: [CAM, RCU, LEGAL]
       rules:
         - { field: cibilScore, op: LT, value: "650", track: CREDIT_VERIF }
         - { field: employmentType, op: EQ, value: SELF_EMP, track: CREDIT_VERIF }
         - { field: loanAmount, op: GT, value: "5000000", track: CREDIT_VERIF }
       stages:
-        - { name: LEAD, role: SALES }
-        - { name: APPLICATION, role: SALES }
+        - { name: LEAD, role: SALES, form: lead }
+        - { name: LOGIN_FEE, role: SALES, form: loginFee }
+        - { name: APPLICATION, role: SALES, form: application }
         - { name: DOC_COLLECTION, role: SALES }
         - { name: DOC_VERIFICATION, role: CREDIT }
         - { name: CAM, role: CREDIT }
@@ -23,7 +24,8 @@ los:
         - { name: SANCTION, role: OPS }
         - { name: DISBURSED, role: OPS }
       documents:
-        upload-stage: DOC_COLLECTION
+        upload-stage: APPLICATION
+        collect-stage: DOC_COLLECTION
         verify-stage: DOC_VERIFICATION
         required:
           - { type: PAN, label: "PAN card" }
@@ -33,6 +35,127 @@ los:
           - { type: ITR, label: "Income tax returns (last 2 years)", when: { field: employmentType, op: EQ, value: SELF_EMP } }
           - { type: BUSINESS_PROOF, label: "Business registration proof", when: { field: employmentType, op: EQ, value: SELF_EMP } }
           - { type: PROPERTY_PAPERS, label: "Property documents" }
+      forms:
+        lead:
+          title: "Lead details"
+          sections:
+            - title: "Loan"
+              fields:
+                - { key: loanType, label: "Loan type", type: SELECT, required: true, options: [HOME_PURCHASE, CONSTRUCTION, PLOT_PLUS_CONSTRUCTION, BALANCE_TRANSFER] }
+                - { key: loanAmount, label: "Loan amount (₹)", type: MONEY, required: true, min: 100000, bind: loanAmount }
+                - { key: tenureMonths, label: "Tenure (months)", type: NUMBER, required: true, min: 12, max: 360, bind: tenureMonths }
+                - { key: expectedDisbursalDate, label: "Expected disbursal date", type: DATE, required: true }
+                - { key: source, label: "Loan source", type: SELECT, required: true, options: [BRANCH_WALK_IN, DSA, CONNECTOR, REFERRAL, DIGITAL] }
+            - title: "Applicant"
+              fields:
+                - { key: applicantName, label: "Full name", type: TEXT, required: true, bind: applicantName }
+                - { key: mobile, label: "Mobile", type: PHONE, required: true, example: "9876543210" }
+                - { key: pan, label: "PAN", type: TEXT, required: true, pattern: "[A-Z]{5}[0-9]{4}[A-Z]", example: "ABCDE1234F" }
+                - { key: employmentType, label: "Employment type", type: SELECT, required: true, options: [SALARIED, SELF_EMP], bind: employmentType }
+                - { key: income, label: "Monthly income (₹)", type: MONEY, required: true, min: 1, bind: income }
+                - { key: existingEmi, label: "Existing EMIs (₹/month)", type: MONEY, required: true, min: 0, bind: existingEmi }
+            - title: "Property"
+              fields:
+                - { key: propertyType, label: "Property type", type: SELECT, required: true, options: [RESALE, BUILDER, SELF_CONSTRUCTION] }
+                - { key: propertyValue, label: "Property value (₹)", type: MONEY, required: true, min: 1, bind: propertyValue }
+                - { key: propertyCity, label: "City", type: TEXT, required: true }
+
+        loginFee:
+          title: "Login fee"
+          sections:
+            - title: "Payment"
+              fields:
+                - { key: feeAmount, label: "Login fee (₹)", type: MONEY, required: true, min: 0 }
+                - { key: paymentMode, label: "Payment method", type: SELECT, required: true, options: [UPI, NEFT_RTGS, CHEQUE, DEMAND_DRAFT, CASH] }
+                - { key: paymentDate, label: "Payment date", type: DATE, required: true }
+                - { key: feeStatus, label: "Fee status", type: SELECT, required: true, options: [PENDING, PAID], requiredValue: PAID, help: "The file can move on only after the login fee is paid" }
+            - title: "UPI details"
+              showIf: { field: paymentMode, op: EQ, value: UPI }
+              fields:
+                - { key: upiTransactionId, label: "UPI transaction ID", type: TEXT, required: true, pattern: "[0-9]{12}", example: "512345678901" }
+                - { key: payerUpiId, label: "Payer UPI ID", type: TEXT, required: true, pattern: "[a-zA-Z0-9._-]+@[a-zA-Z]+", example: "name@okbank" }
+            - title: "NEFT / RTGS details"
+              showIf: { field: paymentMode, op: EQ, value: NEFT_RTGS }
+              fields:
+                - { key: utrNumber, label: "UTR number", type: TEXT, required: true, pattern: "[A-Z0-9]{16,22}", example: "HDFCN52026120812345" }
+                - { key: remitterBank, label: "Remitter bank", type: TEXT, required: true }
+            - title: "Cheque details"
+              showIf: { field: paymentMode, op: EQ, value: CHEQUE }
+              fields:
+                - { key: chequeNumber, label: "Cheque number", type: TEXT, required: true, pattern: "[0-9]{6}", example: "123456" }
+                - { key: chequeDate, label: "Cheque date", type: DATE, required: true }
+                - { key: drawnOnBank, label: "Drawn on bank", type: TEXT, required: true }
+            - title: "Demand draft details"
+              showIf: { field: paymentMode, op: EQ, value: DEMAND_DRAFT }
+              fields:
+                - { key: ddNumber, label: "DD number", type: TEXT, required: true, pattern: "[0-9]{6}", example: "654321" }
+                - { key: ddDate, label: "DD date", type: DATE, required: true }
+                - { key: issuingBank, label: "Issuing bank", type: TEXT, required: true }
+            - title: "Cash details"
+              showIf: { field: paymentMode, op: EQ, value: CASH }
+              fields:
+                - { key: receiptNumber, label: "Receipt number", type: TEXT, required: true }
+                - { key: collectedBy, label: "Collected by", type: TEXT, required: true }
+
+        application:
+          title: "Application form"
+          sections:
+            - title: "Personal details"
+              fields:
+                - { key: dateOfBirth, label: "Date of birth", type: DATE, required: true }
+                - { key: gender, label: "Gender", type: SELECT, required: true, options: [MALE, FEMALE, OTHER] }
+                - { key: maritalStatus, label: "Marital status", type: SELECT, required: true, options: [SINGLE, MARRIED, WIDOWED, DIVORCED] }
+                - { key: fatherName, label: "Father's name", type: TEXT, required: true }
+                - { key: motherName, label: "Mother's name", type: TEXT }
+                - { key: email, label: "Email", type: EMAIL, required: true, example: "name@example.com" }
+                - { key: aadhaarLast4, label: "Aadhaar (last 4 digits only)", type: TEXT, required: true, pattern: "[0-9]{4}", example: "1234", help: "Only the last 4 digits are stored" }
+                - { key: cibilScore, label: "CIBIL score", type: NUMBER, required: true, min: 300, max: 900, bind: cibilScore }
+            - title: "Residence"
+              fields:
+                - { key: currentAddress, label: "Current address", type: TEXTAREA, required: true }
+                - { key: residenceType, label: "Residence type", type: SELECT, required: true, options: [OWNED, RENTED, PARENTAL, COMPANY_PROVIDED] }
+                - { key: yearsAtAddress, label: "Years at this address", type: NUMBER, required: true, min: 0, max: 80 }
+            - title: "Employment"
+              showIf: { field: employmentType, op: EQ, value: SALARIED }
+              fields:
+                - { key: employerName, label: "Employer", type: TEXT, required: true }
+                - { key: designation, label: "Designation", type: TEXT, required: true }
+                - { key: monthsInCurrentJob, label: "Months in current job", type: NUMBER, required: true, min: 0 }
+            - title: "Business"
+              showIf: { field: employmentType, op: EQ, value: SELF_EMP }
+              fields:
+                - { key: businessName, label: "Business name", type: TEXT, required: true }
+                - { key: businessType, label: "Constitution", type: SELECT, required: true, options: [PROPRIETORSHIP, PARTNERSHIP, PRIVATE_LIMITED] }
+                - { key: annualTurnover, label: "Annual turnover (₹)", type: MONEY, required: true, min: 0 }
+                - { key: yearsInBusiness, label: "Years in business", type: NUMBER, required: true, min: 0 }
+            - title: "Bank account"
+              fields:
+                - { key: bankName, label: "Bank", type: TEXT, required: true }
+                - { key: accountType, label: "Account type", type: SELECT, required: true, options: [SAVINGS, CURRENT] }
+                - { key: ifsc, label: "IFSC", type: TEXT, required: true, pattern: "[A-Z]{4}0[A-Z0-9]{6}", example: "HDFC0001234" }
+            - key: coApplicants
+              title: "Co-applicants"
+              repeat: true
+              minItems: 1
+              maxItems: 3
+              fields:
+                - { key: name, label: "Name", type: TEXT, required: true }
+                - { key: relationship, label: "Relationship", type: SELECT, required: true, options: [SPOUSE, PARENT, SIBLING, CHILD, OTHER] }
+                - { key: pan, label: "PAN", type: TEXT, required: true, pattern: "[A-Z]{5}[0-9]{4}[A-Z]", example: "ABCDE1234F" }
+                - { key: mobile, label: "Mobile", type: PHONE, required: true, example: "9876543210" }
+                - { key: monthlyIncome, label: "Monthly income (₹)", type: MONEY, min: 0 }
+            - key: references
+              title: "References"
+              repeat: true
+              minItems: 2
+              maxItems: 3
+              fields:
+                - { key: name, label: "Name", type: TEXT, required: true }
+                - { key: mobile, label: "Mobile", type: PHONE, required: true, example: "9876543210" }
+                - { key: relationship, label: "How they know the applicant", type: TEXT, required: true }
+            - title: "Declaration"
+              fields:
+                - { key: declaration, label: "I confirm the information given is true and complete", type: BOOLEAN, required: true, requiredValue: "true" }
 
     varth:
       product: VEHICLE_LOAN
@@ -41,8 +164,8 @@ los:
       gate-stage: DISBURSED
       max-foir: 0.6
       max-ltv: 0.9
-      tracks: [CAM, RCU]
       credit-visible-to: [CREDIT, OPS]
+      tracks: [CAM, RCU]
       rules:
         - { field: cibilScore, op: LT, value: "700", track: CREDIT_VERIF }
       stages:
@@ -54,6 +177,7 @@ los:
         - { name: DISBURSED, role: OPS }
       documents:
         upload-stage: APPLICATION
+        collect-stage: APPLICATION
         verify-stage: DOC_VERIFICATION
         required:
           - { type: PAN, label: "PAN card" }

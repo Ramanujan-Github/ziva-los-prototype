@@ -35,6 +35,28 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Workflow rule violated", e.getMessage());
     }
 
+    @ExceptionHandler(AuthenticationFailedException.class)
+    public ProblemDetail authFailed(AuthenticationFailedException e) {
+        return problem(HttpStatus.UNAUTHORIZED, "Login failed", e.getMessage());
+    }
+
+    @ExceptionHandler(BadRequestException.class)
+    public ProblemDetail badInput(BadRequestException e) {
+        return problem(HttpStatus.BAD_REQUEST, "Bad request", e.getMessage());
+    }
+
+    @ExceptionHandler(FormValidationException.class)
+    public ProblemDetail formInvalid(FormValidationException e) {
+        ProblemDetail p = problem(HttpStatus.BAD_REQUEST, "Form incomplete", e.getMessage());
+        p.setProperty("errors", e.getErrors());
+        return p;
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail tooLarge(MaxUploadSizeExceededException e) {
+        return problem(HttpStatus.CONTENT_TOO_LARGE, "File too large", "Files must be 5 MB or smaller");
+    }
+
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ProblemDetail locked(ObjectOptimisticLockingFailureException e) {
         return problem(HttpStatus.CONFLICT, "Concurrent update",
@@ -57,20 +79,7 @@ public class GlobalExceptionHandler {
     public ProblemDetail badRequest(Exception e) {
         return problem(HttpStatus.BAD_REQUEST, "Bad request", e.getMessage());
     }
-        @ExceptionHandler(BadRequestException.class)
-    public ProblemDetail badInput(BadRequestException e) {
-        return problem(HttpStatus.BAD_REQUEST, "Bad request", e.getMessage());
-    }
 
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ProblemDetail tooLarge(MaxUploadSizeExceededException e) {
-        return problem(HttpStatus.CONTENT_TOO_LARGE, "File too large", "Files must be 5 MB or smaller");
-    }
-
-        @ExceptionHandler(AuthenticationFailedException.class)
-    public ProblemDetail authFailed(AuthenticationFailedException e) {
-        return problem(HttpStatus.UNAUTHORIZED, "Login failed", e.getMessage());
-    }
     @ExceptionHandler(Exception.class)
     public ProblemDetail unexpected(Exception e) {
         log.error("Unexpected error", e);

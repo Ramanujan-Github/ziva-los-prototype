@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { api, errMsg, fmtDateTime, inr, label, openDocument, pct } from "../api";
+import FormPanel from "../components/FormPanel";
 
 const DOC_BADGE = { MISSING: "pending", VERIFIED: "cleared", REJECTED: "failed" };
+const FORM_BADGE = { SUBMITTED: "cleared", DRAFT: "", NOT_STARTED: "pending" };
 const DEFAULT_CREDIT_ROLES = ["CREDIT", "OPS"];
 
 export default function ApplicationDetail() {
@@ -14,6 +16,7 @@ export default function ApplicationDetail() {
   const [tracks, setTracks] = useState([]);
   const [history, setHistory] = useState([]);
   const [docs, setDocs] = useState(null);
+  const [forms, setForms] = useState([]);
   const [credit, setCredit] = useState(null);
   const [err, setErr] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -26,16 +29,18 @@ export default function ApplicationDetail() {
 
   const load = useCallback(async () => {
     try {
-      const [a, t, h, d] = await Promise.all([
+      const [a, t, h, d, f] = await Promise.all([
         api.get(id),
         api.tracks(id),
         api.history(id),
         api.documents(id),
+        api.forms(id),
       ]);
       setApp(a);
       setTracks(t);
       setHistory(h);
       setDocs(d);
+      setForms(f);
       setCredit(canSeeCredit ? await api.credit(id).catch(() => null) : null);
     } catch (e) {
       if (e?.response?.status === 404) setNotFound(true);
@@ -73,7 +78,8 @@ export default function ApplicationDetail() {
   if (!app || !config) return <p>Loading…</p>;
 
   const stages = config.stages;
-  const idx = stages.findIndex((s) => s.name === app.currentStage);
+  const stageIndex = (name) => stages.findIndex((s) => s.name === name);
+  const idx = stageIndex(app.currentStage);
   const owner = stages[idx]?.role;
   const next = stages[idx + 1];
   const active = app.status === "ACTIVE";
@@ -83,10 +89,13 @@ export default function ApplicationDetail() {
   const pendingTracks = tracks.filter((t) => t.status !== "CLEARED").length;
   const daysPending = (t) => Math.max(0, Math.floor((Date.now() - new Date(t.startedAt)) / 86400000));
 
-  const atUploadStage = docs && app.currentStage === docs.uploadStage;
+  const collectStage = docs?.collectStage ?? docs?.uploadStage;
+  const uploadsOpen = docs && idx >= stageIndex(docs.uploadStage) && idx <= stageIndex(collectStage);
+  const atCollectStage = docs && app.currentStage === collectStage;
   const atVerifyStage = docs && app.currentStage === docs.verifyStage;
   const docsMissing = docs ? docs.required - docs.uploaded : 0;
   const docsUnverified = docs ? docs.required - docs.verified : 0;
+  const openForm = forms.find((f) => f.editable);
 
   return (
     <section>
@@ -170,7 +179,10 @@ export default function ApplicationDetail() {
                 Move to {label(next?.name)} →
               </button>
 
-              {atUploadStage && docsMissing > 0 && (
+              {openForm && openForm.status !== "SUBMITTED" && (
+                <p className="hint">Submit the {openForm.title.toLowerCase()} to move on.</p>
+              )}
+              {atCollectStage && docsMissing > 0 && (
                 <p className="hint">{docsMissing} document(s) still to upload: moving on will be blocked.</p>
               )}
               {atVerifyStage && docsUnverified > 0 && (
@@ -219,14 +231,27 @@ export default function ApplicationDetail() {
         </div>
       </div>
 
+      {/* Forms: the open one is expanded, earlier ones are read-only and collapsed */}
+      {forms.map((f) => (
+        <details key={f.key} className="card form-card" open={f.editable}>
+          <summary>
+            <b>{f.title}</b>{" "}
+            <small className="muted">{label(f.stage)} · {f.owner}</small>{" "}
+            <span className={`badge ${FORM_BADGE[f.status] ?? ""}`}>{label(f.status)}</span>
+            {f.submittedBy && <small className="muted"> · submitted by {f.submittedBy}</small>}
+          </summary>
+          <FormPanel appId={app.id} form={f} app={app} onSaved={load} />
+        </details>
+      ))}
+
       {/* Documents */}
       {docs && docs.items.length > 0 && (
         <div className="card">
           <h3>
             Documents{" "}
             <small>
-              {docs.verified}/{docs.required} verified · uploaded at {label(docs.uploadStage)},
-              verified at {label(docs.verifyStage)}
+              {docs.verified}/{docs.required} verified · upload from {label(docs.uploadStage)},
+              due by {label(collectStage)}, verified at {label(docs.verifyStage)}
             </small>
           </h3>
           <table>
@@ -241,7 +266,7 @@ export default function ApplicationDetail() {
             </thead>
             <tbody>
               {docs.items.map((d) => {
-                const canUpload = active && role === "SALES" && atUploadStage && d.status !== "VERIFIED";
+                const canUpload = active && role === "SALES" && uploadsOpen && d.status !== "VERIFIED";
                 const canReview = active && role === "CREDIT" && atVerifyStage && d.status === "UPLOADED";
                 return (
                   <tr key={d.type}>
@@ -275,9 +300,9 @@ export default function ApplicationDetail() {
                             hidden
                             disabled={busy}
                             onChange={(e) => {
-                              const f = e.target.files[0];
+                              const file = e.target.files[0];
                               e.target.value = "";
-                              if (f) act(() => api.uploadDocument(app.id, d.type, f));
+                              if (file) act(() => api.uploadDocument(app.id, d.type, file));
                             }}
                           />
                         </label>

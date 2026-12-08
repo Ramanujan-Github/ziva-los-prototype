@@ -1,5 +1,19 @@
 package com.ram.los.service;
 
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.LocalDateTime;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
 import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.config.LosProperties.DocRequirement;
@@ -23,21 +37,9 @@ import com.ram.los.repository.ApplicationRepository;
 import com.ram.los.repository.DocumentFileRepository;
 import com.ram.los.repository.StageHistoryRepository;
 import com.ram.los.security.CurrentUser;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
-
-import java.io.IOException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.time.LocalDateTime;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -88,8 +90,12 @@ public class DocumentService {
         DocumentsConfig d = requireDocsConfig(app);
         if (user.role() != Role.SALES) throw new ForbiddenActionException("Only SALES can upload documents");
         requireActive(app);
-        if (!app.getCurrentStage().equals(d.uploadStage()))
-            throw new WorkflowException("Documents can only be uploaded at " + d.uploadStage());
+
+        List<String> order = stageOrder(app);
+        int cur = order.indexOf(app.getCurrentStage());
+        if (cur < order.indexOf(d.uploadStage()) || cur > order.indexOf(d.collectStageOrUpload()))
+            throw new WorkflowException("Documents can be uploaded from " + d.uploadStage()
+                    + " to " + d.collectStageOrUpload());
 
         DocRequirement req = requiredFor(app).stream()
                 .filter(r -> r.type().equals(type)).findFirst()
@@ -161,13 +167,13 @@ public class DocumentService {
 
     // ================= gates (called by the workflow) =================
 
-    /** Blocks leaving the upload or verify stage until documents are complete. */
+    /** Blocks leaving the collect or verify stage until documents are complete. */
     public void checkBeforeLeaving(Application app, String currentStage) {
         DocumentsConfig d = config(app).documents();
         if (d == null) return;
         List<DocumentItem> items = buildChecklist(app).items();
 
-        if (currentStage.equals(d.uploadStage())) {
+        if (currentStage.equals(d.collectStageOrUpload())) {
             List<String> missing = items.stream()
                     .filter(i -> i.status() == DocStatus.MISSING || i.status() == DocStatus.REJECTED)
                     .map(DocumentItem::label).toList();
@@ -197,7 +203,9 @@ public class DocumentService {
         int verified = (int) items.stream().filter(i -> i.status() == DocStatus.VERIFIED).count();
 
         return new DocumentChecklist(
-                d == null ? null : d.uploadStage(), d == null ? null : d.verifyStage(),
+                d == null ? null : d.uploadStage(),
+                d == null ? null : d.collectStageOrUpload(),
+                d == null ? null : d.verifyStage(),
                 items.size(), uploaded, verified, items);
     }
 
@@ -269,6 +277,10 @@ public class DocumentService {
 
     private ClientConfig config(Application app) {
         return props.clients().get(app.getClientId().toLowerCase());
+    }
+
+    private List<String> stageOrder(Application app) {
+        return config(app).stages().stream().map(LosProperties.StageConfig::name).toList();
     }
 
     private DocumentsConfig requireDocsConfig(Application app) {

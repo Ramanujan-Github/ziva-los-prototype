@@ -1,5 +1,11 @@
 package com.ram.los.service;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.config.LosProperties.StageConfig;
@@ -7,7 +13,10 @@ import com.ram.los.dto.CreateApplicationRequest;
 import com.ram.los.entity.Application;
 import com.ram.los.entity.StageHistory;
 import com.ram.los.entity.Track;
-import com.ram.los.enums.*;
+import com.ram.los.enums.AppStatus;
+import com.ram.los.enums.HistoryAction;
+import com.ram.los.enums.Role;
+import com.ram.los.enums.TrackStatus;
 import com.ram.los.exception.ForbiddenActionException;
 import com.ram.los.exception.NotFoundException;
 import com.ram.los.exception.WorkflowException;
@@ -15,13 +24,9 @@ import com.ram.los.repository.ApplicationRepository;
 import com.ram.los.repository.StageHistoryRepository;
 import com.ram.los.repository.TrackRepository;
 import com.ram.los.security.CurrentUser;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
-import java.util.List;
 
 @Slf4j
 @Service
@@ -34,6 +39,7 @@ public class WorkflowService {
     private final LosProperties props;
     private final RuleEngine ruleEngine;
     private final DocumentService documentService;
+    private final FormService formService;
 
     // ================= commands =================
 
@@ -77,8 +83,9 @@ public class WorkflowService {
 
         String from = app.getCurrentStage();
         documentService.checkBeforeLeaving(app, from);
-        String next = stages.get(idx + 1).name();
+        formService.checkBeforeLeaving(app, from);
 
+        String next = stages.get(idx + 1).name();
         if (next.equals(cfg.gateStage())) checkTracksCleared(id);
         if (next.equals(cfg.trackStartStage())) createTracks(app, cfg);
 
@@ -149,7 +156,7 @@ public class WorkflowService {
     @Transactional(readOnly = true)
     public Application getApplication(Long id, CurrentUser user) {
         return appRepo.findById(id)
-                .filter(a -> a.getClientId().equals(user.clientId()))   // other clients' data looks "not found"
+                .filter(a -> a.getClientId().equals(user.clientId()))
                 .orElseThrow(() -> new NotFoundException("Application " + id + " not found"));
     }
 
