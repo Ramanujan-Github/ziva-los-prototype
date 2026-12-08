@@ -17,12 +17,14 @@ import com.ram.los.dto.ApplicationResponse;
 import com.ram.los.dto.CreateApplicationRequest;
 import com.ram.los.dto.CreditSummary;
 import com.ram.los.dto.HistoryResponse;
+import com.ram.los.dto.QueueItem;
 import com.ram.los.dto.ReasonRequest;
 import com.ram.los.dto.TrackResponse;
 import com.ram.los.entity.Application;
 import com.ram.los.exception.ForbiddenActionException;
 import com.ram.los.security.CurrentUser;
 import com.ram.los.service.CreditCalc;
+import com.ram.los.service.QueueService;
 import com.ram.los.service.TrackService;
 import com.ram.los.service.WorkflowService;
 
@@ -36,6 +38,7 @@ public class ApplicationController {
     private final WorkflowService workflow;
     private final CreditCalc creditCalc;
     private final TrackService trackService;
+    private final QueueService queueService;
 
     @PostMapping("/applications")
     @ResponseStatus(HttpStatus.CREATED)
@@ -48,6 +51,12 @@ public class ApplicationController {
     public List<ApplicationResponse> all(@AuthenticationPrincipal Jwt jwt) {
         return workflow.listApplications(CurrentUser.from(jwt)).stream()
                 .map(ApplicationResponse::from).toList();
+    }
+
+    /** R3: every file with who it is waiting on and its overdue tracks. */
+    @GetMapping("/applications/queue")
+    public List<QueueItem> queue(@AuthenticationPrincipal Jwt jwt) {
+        return queueService.queue(CurrentUser.from(jwt));
     }
 
     @GetMapping("/applications/{id}")

@@ -9,6 +9,7 @@ los:
       max-ltv: 0.8
       credit-visible-to: [CREDIT, OPS]
       tracks: [TECHNICAL, LEGAL, RCU]
+      track-sla-days: 5            # R3: a track open longer than this is overdue (flows can set their own)
       rules:
         - { field: cibilScore, op: LT, value: "650", track: CREDIT_VERIF }
         - { field: employmentType, op: EQ, value: SELF_EMP, track: CREDIT_VERIF }
@@ -47,24 +48,28 @@ los:
       track-flows:
         "[TECHNICAL]":
           title: "Technical (valuation)"
+          sla-days: 5
           steps:
             - { key: trigger, title: "Valuation request", role: CREDIT, form: techTrigger }
             - { key: report, title: "Valuation report", role: OPS, form: techReport }
             - { key: approval, title: "Technical approval", role: CREDIT, form: techApproval, decision-field: decision, clear-values: [APPROVED] }
         "[LEGAL]":
           title: "Legal"
+          sla-days: 7
           steps:
             - { key: trigger, title: "Legal request", role: CREDIT, form: legalTrigger }
             - { key: opinion, title: "Legal opinion", role: OPS, form: legalOpinion }
             - { key: approval, title: "Legal approval", role: CREDIT, form: legalApproval, decision-field: decision, clear-values: [APPROVED] }
         "[RCU]":
           title: "RCU (risk containment)"
+          sla-days: 5
           steps:
             - { key: trigger, title: "RCU request", role: CREDIT, form: rcuTrigger }
             - { key: report, title: "RCU report", role: OPS, form: rcuReport }
             - { key: approval, title: "RCU approval", role: CREDIT, form: rcuApproval, decision-field: decision, clear-values: [APPROVED] }
         "[CREDIT_VERIF]":
           title: "Credit verification (NRV / CVR / CVB / PD)"
+          sla-days: 4
           steps:
             - { key: trigger, title: "Verification request", role: CREDIT, form: cvTrigger }
             - { key: report, title: "Verification report", role: OPS, form: cvReport }
@@ -453,6 +458,7 @@ los:
       max-ltv: 0.9
       credit-visible-to: [CREDIT, OPS]
       tracks: [CAM, RCU]
+      track-sla-days: 3
       rules:
         - { field: cibilScore, op: LT, value: "700", track: CREDIT_VERIF }
       stages:

@@ -111,6 +111,14 @@ public class ConfigValidator implements InitializingBean {
         validateApprovals(p, c, errors);
         validateIntegrations(p, c, errors);
         validateReasons(p, c, errors);
+
+        // R3: time limits
+        if (c.trackSlaDays() != null && c.trackSlaDays() <= 0) errors.add(p + "track-sla-days must be positive");
+        if (c.trackFlows() != null)
+            c.trackFlows().forEach((type, flow) -> {
+                if (flow.slaDays() != null && flow.slaDays() <= 0)
+                    errors.add(p + "track-flows." + type + ": sla-days must be positive");
+            });
     }
 
     private void validateReasons(String p, ClientConfig c, List<String> errors) {

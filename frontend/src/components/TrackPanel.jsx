@@ -11,7 +11,6 @@ const STEP_BADGE = { SUBMITTED: "cleared", DRAFT: "", NOT_STARTED: "pending" };
 export default function TrackPanel({ track: t, app, role, active, busy, act, onChanged }) {
   const [reason, setReason] = useState("");
 
-  const days = Math.max(0, Math.floor((Date.now() - new Date(t.startedAt)) / 86400000));
   const steps = t.steps || [];
   const currentIdx = steps.findIndex((s) => s.key === t.currentStep);
   const current = steps[currentIdx];
@@ -33,8 +32,13 @@ export default function TrackPanel({ track: t, app, role, active, busy, act, onC
           </small>
         )}
         <small className="muted">
-          {" "}· {t.triggeredBy}{t.status === "PENDING" ? ` · ${days} day(s)` : ""}
+          {" "}· {t.triggeredBy} · {t.daysOpen} day(s){t.slaDays ? ` of ${t.slaDays}` : ""}
         </small>
+        {t.overdue && (
+          <span className="badge failed">
+            {" "}overdue · escalated to {t.escalation === "MANAGER" ? "credit manager" : "the assigned team"}
+          </span>
+        )}
       </summary>
 
       {!t.hasFlow && (

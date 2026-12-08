@@ -6,10 +6,15 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+
+import com.ram.los.entity.Track;
+import com.ram.los.repository.TrackRepository;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -136,5 +141,48 @@ class TrackIntegrationTest extends ApiTestSupport {
            .andExpect(status().isNotFound());
         mvc.perform(get("/applications/{id}/history", id).with(as("VARTH", "CREDIT")))
            .andExpect(jsonPath("$[*].action", hasItem("TRACK_CLEARED")));
+    }
+
+    // ---------- R3: time limits, escalation, queue ----------
+
+    @Autowired
+    private TrackRepository trackRepo;
+
+    @Test
+    void overdueTracks_areFlaggedAndEscalated_andShowInTheQueue() throws Exception {
+        int id = create("NIVARA", RAVI);
+        toVerification(id, "NIVARA", 3);
+
+        // Technical has a 5-day limit: open 6 days -> overdue, with the owner; 11 days -> manager
+        int techId = (Integer) track(id, "NIVARA", "TECHNICAL").get("id");
+        backdate(techId, 6);
+        mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))
+           .andExpect(jsonPath("$[?(@.trackType=='TECHNICAL')].overdue", hasItem(true)))
+           .andExpect(jsonPath("$[?(@.trackType=='TECHNICAL')].escalation", hasItem("OWNER")))
+           .andExpect(jsonPath("$[?(@.trackType=='TECHNICAL')].waitingOn", hasItem("CREDIT")))
+           .andExpect(jsonPath("$[?(@.trackType=='LEGAL')].overdue", hasItem(false)));
+
+        backdate(techId, 11);
+        mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))
+           .andExpect(jsonPath("$[?(@.trackType=='TECHNICAL')].escalation", hasItem("MANAGER")));
+
+        // the queue: it's credit's turn (stage and tracks), not sales'
+        mvc.perform(get("/applications/queue").with(as("NIVARA", "CREDIT")))
+           .andExpect(jsonPath("$[?(@.application.id==" + id + ")].myTurn", hasItem(true)))
+           .andExpect(jsonPath("$[?(@.application.id==" + id + ")].overdueTracks", hasItem(1)))
+           .andExpect(jsonPath("$[?(@.application.id==" + id + ")].maxDaysOverdue", hasItem(6)));
+        mvc.perform(get("/applications/queue").with(as("NIVARA", "SALES")))
+           .andExpect(jsonPath("$[?(@.application.id==" + id + ")].myTurn", hasItem(false)));
+
+        // once the request is raised, the valuation report is with ops: now it's ops' turn too
+        step(id, "NIVARA", "TECHNICAL", "trigger", "CREDIT", Map.of(), true).andExpect(status().isOk());
+        mvc.perform(get("/applications/queue").with(as("NIVARA", "OPS")))
+           .andExpect(jsonPath("$[?(@.application.id==" + id + ")].myTurn", hasItem(true)));
+    }
+
+    private void backdate(int trackId, int days) {
+        Track t = trackRepo.findById((long) trackId).orElseThrow();
+        t.setStartedAt(LocalDateTime.now().minusDays(days).minusHours(1));
+        trackRepo.save(t);
     }
 }

@@ -42,6 +42,7 @@ export const api = {
   sendBack: (id, toStage, reason, category) =>
     data(http.post(`/applications/${id}/send-back`, { toStage, reason, category: category || null })),
   sendBackReport: () => data(http.get("/reports/send-backs")),
+  queue: () => data(http.get("/applications/queue")),
   reject: (id, reason) => data(http.post(`/applications/${id}/reject`, { reason })),
 
   tracks: (id) => data(http.get(`/applications/${id}/tracks`)),

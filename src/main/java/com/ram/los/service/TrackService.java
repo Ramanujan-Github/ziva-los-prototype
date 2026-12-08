@@ -1,5 +1,6 @@
 package com.ram.los.service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -183,7 +184,7 @@ public class TrackService {
                     t.getTrackType(), user);
         log.info("Track {} ({}) of application {} -> {} by {}",
                 trackId, t.getTrackType(), t.getApplicationId(), status, user.username());
-        return TrackResponse.from(t);
+        return simpleView(t, cfg);
     }
 
     // ================= the outcome =================
@@ -213,7 +214,7 @@ public class TrackService {
     private TrackResponse view(Track t, Application app, ClientConfig cfg,
                                Map<String, FormSubmission> saved, CurrentUser user) {
         TrackFlowDef flow = cfg.flowFor(t.getTrackType());
-        if (flow == null) return TrackResponse.from(t);
+        if (flow == null) return simpleView(t, cfg);
 
         // pre-fill sources: stage forms by their key, then this track's steps by their form key
         Map<String, Map<String, Object>> sources = new LinkedHashMap<>();
@@ -243,9 +244,34 @@ public class TrackService {
         }
 
         String title = flow.title() != null ? flow.title() : t.getTrackType();
-        String currentStep = t.getStatus() == TrackStatus.PENDING ? flow.steps().get(cur).key() : null;
+        boolean pending = t.getStatus() == TrackStatus.PENDING;
+        String currentStep = pending ? flow.steps().get(cur).key() : null;
+        Role waitingOn = pending ? flow.steps().get(cur).role() : null;
+        Sla sla = sla(t, cfg);
         return new TrackResponse(t.getId(), t.getTrackType(), title, t.getStatus(), t.getTriggeredBy(),
-                t.getStartedAt(), t.getClearedAt(), true, currentStep, steps);
+                t.getStartedAt(), t.getClearedAt(), true, currentStep, steps,
+                waitingOn, sla.days(), sla.open(), sla.overdue(), sla.escalation());
+    }
+
+    private TrackResponse simpleView(Track t, ClientConfig cfg) {
+        Sla sla = sla(t, cfg);
+        return new TrackResponse(t.getId(), t.getTrackType(), t.getTrackType(), t.getStatus(), t.getTriggeredBy(),
+                t.getStartedAt(), t.getClearedAt(), false, null, List.of(),
+                null, sla.days(), sla.open(), sla.overdue(), sla.escalation());
+    }
+
+    // ================= R3: time limits and escalation =================
+
+    public record Sla(Integer days, long open, boolean overdue, String escalation) {}
+
+    /** Days open against the limit. Past the limit it goes to the owner; past twice the limit, to a manager. */
+    public static Sla sla(Track t, ClientConfig cfg) {
+        Integer limit = cfg.slaFor(t.getTrackType());
+        LocalDateTime end = t.getClearedAt() != null ? t.getClearedAt() : LocalDateTime.now();
+        long open = t.getStartedAt() == null ? 0 : Math.max(0, Duration.between(t.getStartedAt(), end).toDays());
+        boolean overdue = limit != null && t.getStatus() == TrackStatus.PENDING && open > limit;
+        String escalation = !overdue ? null : open > 2L * limit ? "MANAGER" : "OWNER";
+        return new Sla(limit, open, overdue, escalation);
     }
 
     // ================= helpers =================

@@ -99,7 +99,8 @@ Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts
 6. **Ops** (`nivara.ops`): disbursement stays blocked until every track has cleared
 7. **Integrations** (mock providers): PAN verification at Lead, bureau pull and penny drop at Application, Account Aggregator bank statements at CAM. Every call is logged with its result and timing; the bureau score replaces the declared CIBIL and drives the rules
 8. **Send-backs** need a reason category (one is suggested from the words typed); **Reports** shows send-backs by stage and reason, and sorts old free-text remarks into categories by keyword
-9. Log in as `varth.credit`: a different lender with a shorter flow and no forms — same code, different config
+9. **Time limits** (R3): each track has a limit in days (Technical 5, Legal 7, ...). Past it, the track is overdue and escalated to the assigned team; past twice the limit, to the credit manager. The queue has **My turn / Overdue / All** views, where "my turn" covers both stages and open track steps
+10. Log in as `varth.credit`: a different lender with a shorter flow and no forms — same code, different config
 
 **Demo inputs for the mock integrations**
 

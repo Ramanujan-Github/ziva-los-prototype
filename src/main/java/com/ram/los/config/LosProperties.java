@@ -30,7 +30,14 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             Map<String, TrackFlowDef> trackFlows,
             List<ApproverConfig> approvers,
             List<IntegrationConfig> integrations,
-            List<ReasonCategory> sendBackReasons) {
+            List<ReasonCategory> sendBackReasons,
+            Integer trackSlaDays) {
+
+        /** Days a track may stay open before it is overdue (R3): its own, else the client default. */
+        public Integer slaFor(String trackType) {
+            TrackFlowDef flow = flowFor(trackType);
+            return flow != null && flow.slaDays() != null ? flow.slaDays() : trackSlaDays;
+        }
 
         /** The most this user may sanction, or null if they are not an approver. */
         public BigDecimal approvalLimit(String username) {
@@ -93,7 +100,7 @@ public record LosProperties(Map<String, ClientConfig> clients) {
         // ---------- track flows ----------
 
     /** A track worked through steps (e.g. Trigger -> Report -> Approval), each with a role and a form. */
-    public record TrackFlowDef(String title, List<TrackStepDef> steps) {}
+    public record TrackFlowDef(String title, List<TrackStepDef> steps, Integer slaDays) {}
 
     /**
      * One step of a track. The last step decides the outcome: the value of its
