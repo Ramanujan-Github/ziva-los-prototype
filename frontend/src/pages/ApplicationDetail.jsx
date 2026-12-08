@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { api, errMsg, fmtDateTime, inr, label, openDocument, pct } from "../api";
 import FormPanel from "../components/FormPanel";
+import TrackPanel from "../components/TrackPanel";
 
 const DOC_BADGE = { MISSING: "pending", VERIFIED: "cleared", REJECTED: "failed" };
 const FORM_BADGE = { SUBMITTED: "cleared", DRAFT: "", NOT_STARTED: "pending" };
@@ -84,10 +85,8 @@ export default function ApplicationDetail() {
   const next = stages[idx + 1];
   const active = app.status === "ACTIVE";
   const canAct = active && owner === role;
-  const canTrack = active && role !== "SALES";
   const earlier = stages.slice(0, idx);
   const pendingTracks = tracks.filter((t) => t.status !== "CLEARED").length;
-  const daysPending = (t) => Math.max(0, Math.floor((Date.now() - new Date(t.startedAt)) / 86400000));
 
   const collectStage = docs?.collectStage ?? docs?.uploadStage;
   const uploadsOpen = docs && idx >= stageIndex(docs.uploadStage) && idx <= stageIndex(collectStage);
@@ -337,58 +336,18 @@ export default function ApplicationDetail() {
         </div>
       )}
 
-      {/* Tracks */}
+            {/* Tracks */}
       <div className="card">
         <h3>Parallel tracks <small>all must be cleared before {label(config.gateStage)}</small></h3>
         {tracks.length === 0 ? (
           <p className="muted">Tracks start at {label(config.trackStartStage)}.</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Track</th>
-                <th>Status</th>
-                <th>Why</th>
-                <th>Days pending</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {tracks.map((t) => (
-                <tr key={t.id}>
-                  <td>{label(t.trackType)}</td>
-                  <td><span className={`badge ${t.status.toLowerCase()}`}>{t.status}</span></td>
-                  <td className="muted">{t.triggeredBy}</td>
-                  <td>{t.status === "CLEARED" ? "-" : daysPending(t)}</td>
-                  <td className="nowrap">
-                    {canTrack && t.status !== "CLEARED" && (
-                      <>
-                        <button
-                          className="small"
-                          disabled={busy}
-                          onClick={() => act(() => api.updateTrack(t.id, "CLEARED"))}
-                        >
-                          Clear
-                        </button>
-                        {t.status !== "FAILED" && (
-                          <button
-                            className="small ghost"
-                            disabled={busy}
-                            onClick={() => act(() => api.updateTrack(t.id, "FAILED"))}
-                          >
-                            Fail
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          tracks.map((t) => (
+            <TrackPanel key={t.id} track={t} app={app} role={role} active={active}
+                        busy={busy} act={act} onChanged={load} />
+          ))
         )}
       </div>
-
       {/* Audit trail */}
       <div className="card">
         <h3>Audit trail</h3>

@@ -25,7 +25,13 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             List<StageConfig> stages,
             DocumentsConfig documents,
             List<Role> creditVisibleTo,
-            Map<String, FormDef> forms) {
+            Map<String, FormDef> forms,
+            Map<String, TrackFlowDef> trackFlows) {
+
+        /** The step-by-step process of a track type, or null if it is cleared by hand. */
+        public TrackFlowDef flowFor(String trackType) {
+            return trackFlows == null ? null : trackFlows.get(trackType);
+        }
 
         /** Who can see FOIR, LTV and eligibility. Defaults to CREDIT and OPS if not configured. */
         public boolean creditVisibleTo(Role role) {
@@ -50,6 +56,23 @@ public record LosProperties(Map<String, ClientConfig> clients) {
 
     /** A simple condition, used by document requirements and form show-if rules. */
     public record Condition(String field, RuleOp op, String value) {}
+
+        // ---------- track flows ----------
+
+    /** A track worked through steps (e.g. Trigger -> Report -> Approval), each with a role and a form. */
+    public record TrackFlowDef(String title, List<TrackStepDef> steps) {}
+
+    /**
+     * One step of a track. The last step decides the outcome: the value of its
+     * decisionField clears the track if it is in clearValues, otherwise the track fails.
+     */
+    public record TrackStepDef(
+            String key,
+            String title,
+            Role role,
+            String form,
+            String decisionField,
+            List<String> clearValues) {}
 
     // ---------- forms ----------
 

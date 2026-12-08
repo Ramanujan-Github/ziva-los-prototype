@@ -8,7 +8,7 @@ los:
       max-foir: 0.5
       max-ltv: 0.8
       credit-visible-to: [CREDIT, OPS]
-      tracks: [CAM, RCU, LEGAL]
+      tracks: [CAM, TECHNICAL, LEGAL, RCU]
       rules:
         - { field: cibilScore, op: LT, value: "650", track: CREDIT_VERIF }
         - { field: employmentType, op: EQ, value: SELF_EMP, track: CREDIT_VERIF }
@@ -23,6 +23,32 @@ los:
         - { name: CREDIT_APPROVAL, role: CREDIT }
         - { name: SANCTION, role: OPS }
         - { name: DISBURSED, role: OPS }
+      # Keys in [brackets] keep their exact spelling when Spring reads them
+      track-flows:
+        "[TECHNICAL]":
+          title: "Technical (valuation)"
+          steps:
+            - { key: trigger, title: "Valuation request", role: CREDIT, form: techTrigger }
+            - { key: report, title: "Valuation report", role: OPS, form: techReport }
+            - { key: approval, title: "Technical approval", role: CREDIT, form: techApproval, decision-field: decision, clear-values: [APPROVED] }
+        "[LEGAL]":
+          title: "Legal"
+          steps:
+            - { key: trigger, title: "Legal request", role: CREDIT, form: legalTrigger }
+            - { key: opinion, title: "Legal opinion", role: OPS, form: legalOpinion }
+            - { key: approval, title: "Legal approval", role: CREDIT, form: legalApproval, decision-field: decision, clear-values: [APPROVED] }
+        "[RCU]":
+          title: "RCU (risk containment)"
+          steps:
+            - { key: trigger, title: "RCU request", role: CREDIT, form: rcuTrigger }
+            - { key: report, title: "RCU report", role: OPS, form: rcuReport }
+            - { key: approval, title: "RCU approval", role: CREDIT, form: rcuApproval, decision-field: decision, clear-values: [APPROVED] }
+        "[CREDIT_VERIF]":
+          title: "Credit verification (NRV / CVR / CVB / PD)"
+          steps:
+            - { key: trigger, title: "Verification request", role: CREDIT, form: cvTrigger }
+            - { key: report, title: "Verification report", role: OPS, form: cvReport }
+            - { key: approval, title: "Verification approval", role: CREDIT, form: cvApproval, decision-field: decision, clear-values: [APPROVED] }
       documents:
         upload-stage: APPLICATION
         collect-stage: DOC_COLLECTION
@@ -156,6 +182,143 @@ los:
             - title: "Declaration"
               fields:
                 - { key: declaration, label: "I confirm the information given is true and complete", type: BOOLEAN, required: true, requiredValue: "true" }
+
+        # ---------- track step forms ----------
+
+        techTrigger:
+          title: "Valuation request"
+          sections:
+            - title: "Assignment"
+              fields:
+                - { key: valuerAgency, label: "Valuer / agency", type: TEXT, required: true }
+                - { key: visitScheduledOn, label: "Site visit scheduled on", type: DATE, required: true }
+                - { key: propertyAddress, label: "Property address", type: TEXTAREA, required: true }
+                - { key: contactPerson, label: "Contact at site", type: TEXT }
+                - { key: contactMobile, label: "Contact mobile", type: PHONE, example: "9876543210" }
+
+        techReport:
+          title: "Valuation report"
+          sections:
+            - title: "Site visit"
+              fields:
+                - { key: visitDate, label: "Visit date", type: DATE, required: true }
+                - { key: valuerName, label: "Valuer name", type: TEXT, required: true }
+                - { key: constructionStage, label: "Construction stage", type: SELECT, required: true, options: [READY, UNDER_CONSTRUCTION, PLOT_ONLY] }
+                - { key: constructionPercent, label: "Construction completed (%)", type: NUMBER, required: true, min: 0, max: 100, showIf: { field: constructionStage, op: EQ, value: UNDER_CONSTRUCTION } }
+                - { key: approvedPlanAvailable, label: "Approved building plan available", type: BOOLEAN }
+            - title: "Valuation"
+              fields:
+                - { key: marketValue, label: "Fair market value (₹)", type: MONEY, required: true, min: 1 }
+                - { key: distressValue, label: "Distress sale value (₹)", type: MONEY, required: true, min: 1 }
+                - { key: deviations, label: "Deviations observed", type: TEXTAREA }
+                - { key: recommendation, label: "Valuer's recommendation", type: SELECT, required: true, options: [POSITIVE, NEGATIVE] }
+
+        techApproval:
+          title: "Technical approval"
+          sections:
+            - title: "Decision"
+              fields:
+                - { key: decision, label: "Decision", type: SELECT, required: true, options: [APPROVED, REJECTED] }
+                - { key: approvedValue, label: "Approved property value (₹)", type: MONEY, required: true, min: 1, prefill: techReport.marketValue, bind: propertyValue, showIf: { field: decision, op: EQ, value: APPROVED }, help: "Replaces the declared value, so LTV uses the valuation" }
+                - { key: remarks, label: "Remarks", type: TEXTAREA, required: true }
+
+        legalTrigger:
+          title: "Legal request"
+          sections:
+            - title: "Assignment"
+              fields:
+                - { key: advocate, label: "Empanelled advocate", type: TEXT, required: true }
+                - { key: documentsShared, label: "Property documents shared", type: TEXTAREA, required: true, example: "Sale deed, EC for 13 years, tax receipts" }
+                - { key: dueDate, label: "Opinion due by", type: DATE, required: true }
+
+        legalOpinion:
+          title: "Legal opinion"
+          sections:
+            - title: "Title search"
+              fields:
+                - { key: titleChainYears, label: "Title chain verified (years)", type: NUMBER, required: true, min: 0, max: 100 }
+                - { key: originalsVerified, label: "Original documents verified", type: BOOLEAN }
+                - { key: encumbranceFound, label: "Encumbrance found", type: BOOLEAN }
+                - { key: encumbranceDetails, label: "Encumbrance details", type: TEXTAREA, required: true, showIf: { field: encumbranceFound, op: EQ, value: "true" } }
+            - title: "Opinion"
+              fields:
+                - { key: opinion, label: "Opinion", type: SELECT, required: true, options: [POSITIVE, NEGATIVE, QUERY] }
+                - { key: opinionSummary, label: "Summary", type: TEXTAREA, required: true }
+
+        legalApproval:
+          title: "Legal approval"
+          sections:
+            - title: "Decision"
+              fields:
+                - { key: decision, label: "Decision", type: SELECT, required: true, options: [APPROVED, REJECTED] }
+                - { key: mortgageType, label: "Mortgage to be created", type: SELECT, required: true, options: [EQUITABLE, REGISTERED], showIf: { field: decision, op: EQ, value: APPROVED } }
+                - { key: remarks, label: "Remarks", type: TEXTAREA, required: true }
+
+        rcuTrigger:
+          title: "RCU request"
+          sections:
+            - title: "Assignment"
+              fields:
+                - { key: agency, label: "RCU agency", type: TEXT, required: true }
+                - { key: checkType, label: "Check type", type: SELECT, required: true, options: [SCREENED, SAMPLED] }
+                - { key: documentsSent, label: "Documents sent for checking", type: TEXTAREA, required: true }
+
+        rcuReport:
+          title: "RCU report"
+          sections:
+            - title: "Findings"
+              fields:
+                - { key: result, label: "Result", type: SELECT, required: true, options: [POSITIVE, REFER, NEGATIVE, FRAUD] }
+                - { key: findings, label: "Findings", type: TEXTAREA, required: true }
+                - { key: fraudDetails, label: "Fraud details", type: TEXTAREA, required: true, showIf: { field: result, op: EQ, value: FRAUD } }
+
+        rcuApproval:
+          title: "RCU approval"
+          sections:
+            - title: "Decision"
+              fields:
+                - { key: decision, label: "Decision", type: SELECT, required: true, options: [APPROVED, REJECTED] }
+                - { key: remarks, label: "Remarks", type: TEXTAREA, required: true }
+
+        cvTrigger:
+          title: "Verification request"
+          sections:
+            - title: "Assignment"
+              fields:
+                - { key: agency, label: "Verification agency", type: TEXT, required: true }
+                - { key: instructions, label: "Instructions", type: TEXTAREA }
+
+        cvReport:
+          title: "Verification report"
+          sections:
+            - title: "NRV: residence verification"
+              fields:
+                - { key: residenceResult, label: "Result", type: SELECT, required: true, options: [POSITIVE, NEGATIVE] }
+                - { key: residenceRemarks, label: "Remarks", type: TEXTAREA, required: true }
+            - title: "CVR: employment verification"
+              showIf: { field: employmentType, op: EQ, value: SALARIED }
+              fields:
+                - { key: employmentResult, label: "Result", type: SELECT, required: true, options: [POSITIVE, NEGATIVE] }
+                - { key: employmentRemarks, label: "Remarks", type: TEXTAREA, required: true }
+            - title: "CVB: business verification"
+              showIf: { field: employmentType, op: EQ, value: SELF_EMP }
+              fields:
+                - { key: businessResult, label: "Result", type: SELECT, required: true, options: [POSITIVE, NEGATIVE] }
+                - { key: businessRemarks, label: "Remarks", type: TEXTAREA, required: true }
+            - title: "PD: personal discussion (CIBIL below 700)"
+              showIf: { field: cibilScore, op: LT, value: "700" }
+              fields:
+                - { key: pdDate, label: "PD date", type: DATE, required: true }
+                - { key: pdResult, label: "Result", type: SELECT, required: true, options: [POSITIVE, NEGATIVE] }
+                - { key: pdNotes, label: "Notes", type: TEXTAREA, required: true }
+
+        cvApproval:
+          title: "Verification approval"
+          sections:
+            - title: "Decision"
+              fields:
+                - { key: decision, label: "Decision", type: SELECT, required: true, options: [APPROVED, REJECTED] }
+                - { key: remarks, label: "Remarks", type: TEXTAREA, required: true }
 
     varth:
       product: VEHICLE_LOAN

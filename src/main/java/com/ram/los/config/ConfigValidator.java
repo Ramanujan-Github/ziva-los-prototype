@@ -20,9 +20,10 @@ import com.ram.los.config.LosProperties.FormDef;
 import com.ram.los.config.LosProperties.RuleConfig;
 import com.ram.los.config.LosProperties.SectionDef;
 import com.ram.los.config.LosProperties.StageConfig;
+import com.ram.los.config.LosProperties.TrackStepDef;
 import com.ram.los.enums.FieldType;
 import com.ram.los.enums.RuleOp;
-import com.ram.los.service.FormService;
+import com.ram.los.service.FormEngine;
 import com.ram.los.service.RuleEngine;
 
 import lombok.RequiredArgsConstructor;
@@ -101,6 +102,61 @@ public class ConfigValidator implements InitializingBean {
 
         // forms
         validateForms(p, c, errors);
+        validateTrackFlows(p, c, errors);
+    }
+        private void validateTrackFlows(String p, ClientConfig c, List<String> errors) {
+        if (c.trackFlows() == null || c.trackFlows().isEmpty()) return;
+        Map<String, FormDef> forms = c.forms() == null ? Map.of() : c.forms();
+
+        Set<String> trackTypes = new HashSet<>(c.tracks() == null ? List.of() : c.tracks());
+        if (c.rules() != null) c.rules().forEach(r -> trackTypes.add(r.track()));
+        Set<String> stageForms = new HashSet<>();
+        c.stages().forEach(s -> { if (s.form() != null) stageForms.add(s.form()); });
+        Set<String> usedByTracks = new HashSet<>();
+
+        c.trackFlows().forEach((type, flow) -> {
+            String tp = p + "track-flows." + type + ": ";
+            if (!trackTypes.contains(type)) errors.add(tp + "not a configured track or rule-triggered track");
+            if (flow.steps() == null || flow.steps().isEmpty()) { errors.add(tp + "no steps"); return; }
+
+            Set<String> keys = new HashSet<>();
+            for (int i = 0; i < flow.steps().size(); i++) {
+                TrackStepDef st = flow.steps().get(i);
+                boolean last = i == flow.steps().size() - 1;
+                String sp = tp + "step " + (st.key() == null ? "#" + (i + 1) : st.key()) + ": ";
+
+                if (st.key() == null || st.key().isBlank()) errors.add(sp + "missing key");
+                else if (!keys.add(st.key())) errors.add(sp + "duplicate key");
+                if (st.role() == null) errors.add(sp + "missing role");
+
+                FormDef def = forms.get(st.form());
+                if (def == null) { errors.add(sp + "unknown form '" + st.form() + "'"); continue; }
+                if (stageForms.contains(st.form())) errors.add(sp + "form '" + st.form() + "' is already used by a stage");
+                if (!usedByTracks.add(st.form())) errors.add(sp + "form '" + st.form() + "' is used by more than one step");
+
+                boolean hasBind = def.sections().stream().filter(sec -> sec.fields() != null)
+                        .flatMap(sec -> sec.fields().stream()).anyMatch(f -> f.bind() != null);
+                if (hasBind && !last) errors.add(sp + "only the last step's form may bind to the application");
+
+                if (!last) {
+                    if (st.decisionField() != null) errors.add(sp + "only the last step has a decision-field");
+                    continue;
+                }
+                if (st.decisionField() == null) { errors.add(sp + "the last step needs a decision-field"); continue; }
+                FieldDef decision = def.sections().stream()
+                        .filter(sec -> !Boolean.TRUE.equals(sec.repeat()) && sec.showIf() == null && sec.fields() != null)
+                        .flatMap(sec -> sec.fields().stream())
+                        .filter(f -> st.decisionField().equals(f.key())).findFirst().orElse(null);
+                if (decision == null || decision.type() != FieldType.SELECT || !Boolean.TRUE.equals(decision.required())) {
+                    errors.add(sp + "decision-field '" + st.decisionField() + "' must be a required SELECT that is always shown");
+                    continue;
+                }
+                if (st.clearValues() == null || st.clearValues().isEmpty())
+                    errors.add(sp + "clear-values is empty");
+                else if (!decision.options().containsAll(st.clearValues()))
+                    errors.add(sp + "clear-values must be options of " + st.decisionField());
+            }
+        });
     }
 
     private void validateDocuments(String p, ClientConfig c, List<String> order, List<String> errors) {
@@ -173,7 +229,7 @@ public class ConfigValidator implements InitializingBean {
                         errors.add(fp + "field " + f.key() + ": requiredValue is not one of its options");
                     if (f.bind() != null) {
                         if (repeat) errors.add(fp + "field " + f.key() + ": bind is not allowed inside a repeat section");
-                        else if (!FormService.BINDABLE.contains(f.bind()))
+                        else if (!FormEngine.BINDABLE.contains(f.bind()))
                             errors.add(fp + "field " + f.key() + ": cannot bind to '" + f.bind() + "'");
                     }
                     if (f.prefill() != null && !validPrefill(f.prefill(), forms.keySet()))
@@ -192,6 +248,6 @@ public class ConfigValidator implements InitializingBean {
         if (dot <= 0) return false;
         String source = expr.substring(0, dot);
         String field = expr.substring(dot + 1);
-        return source.equals("app") ? FormService.BINDABLE.contains(field) : formKeys.contains(source);
+        return source.equals("app") ? FormEngine.BINDABLE.contains(field) : formKeys.contains(source);
     }
 }

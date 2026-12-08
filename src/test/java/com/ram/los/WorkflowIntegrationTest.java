@@ -8,7 +8,6 @@ import static org.hamcrest.Matchers.not;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -78,7 +77,7 @@ class WorkflowIntegrationTest extends ApiTestSupport {
         move(id, "NIVARA", "SALES", 1);                                   // -> DOC_VERIFICATION
 
         mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))
-           .andExpect(jsonPath("$[*].trackType", containsInAnyOrder("CAM", "RCU", "LEGAL")));
+           .andExpect(jsonPath("$[*].trackType", containsInAnyOrder("CAM", "TECHNICAL", "RCU", "LEGAL")));
 
         // wrong role is blocked
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
@@ -109,9 +108,7 @@ class WorkflowIntegrationTest extends ApiTestSupport {
            .andExpect(status().isConflict())
            .andExpect(jsonPath("$.detail", containsString("Pending tracks")));
 
-        for (int trackId : trackIds(id, "NIVARA"))
-            mvc.perform(patch("/tracks/{t}", trackId).param("status", "CLEARED").with(as("NIVARA", "CREDIT")))
-               .andExpect(status().isOk());
+         clearAllTracks(id, "NIVARA");
 
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "OPS")))
            .andExpect(jsonPath("$.currentStage").value("DISBURSED"))
@@ -120,7 +117,8 @@ class WorkflowIntegrationTest extends ApiTestSupport {
         // audit trail names the people who acted, including document and form events
         mvc.perform(get("/applications/{id}/history", id).with(as("NIVARA", "OPS")))
            .andExpect(jsonPath("$[*].actedBy", hasItem("nivara.credit [CREDIT]")))
-           .andExpect(jsonPath("$[*].action", hasItems("DOC_UPLOADED", "DOC_VERIFIED", "FORM_SUBMITTED")))
+           .andExpect(jsonPath("$[*].action", hasItems("DOC_UPLOADED", "DOC_VERIFIED", "FORM_SUBMITTED",
+                   "TRACK_STEP_SUBMITTED", "TRACK_CLEARED")))
            .andExpect(jsonPath("$[?(@.action=='SEND_BACK')].reason", hasItem("Salary slip unclear")));
     }
 

@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.config.LosProperties.StageConfig;
+import com.ram.los.config.LosProperties.TrackFlowDef;
 import com.ram.los.dto.CreateApplicationRequest;
 import com.ram.los.entity.Application;
 import com.ram.los.entity.StageHistory;
@@ -136,21 +137,7 @@ public class WorkflowService {
         return app;
     }
 
-    @Transactional
-    public Track updateTrack(Long trackId, TrackStatus status, CurrentUser user) {
-        if (user.role() == Role.SALES)
-            throw new ForbiddenActionException("SALES cannot update verification tracks");
-        Track t = trackRepo.findById(trackId)
-                .orElseThrow(() -> new NotFoundException("Track " + trackId + " not found"));
-        checkActive(getApplication(t.getApplicationId(), user));   // also enforces client scope
-
-        t.setStatus(status);
-        t.setClearedAt(status == TrackStatus.CLEARED ? LocalDateTime.now() : null);
-        log.info("Track {} ({}) of application {} -> {} by {}",
-                trackId, t.getTrackType(), t.getApplicationId(), status, user.username());
-        return trackRepo.save(t);
-    }
-
+    
     // ================= queries (always client-scoped) =================
 
     @Transactional(readOnly = true)
@@ -165,11 +152,7 @@ public class WorkflowService {
         return appRepo.findByClientIdOrderByIdAsc(user.clientId());
     }
 
-    @Transactional(readOnly = true)
-    public List<Track> getTracks(Long appId, CurrentUser user) {
-        getApplication(appId, user);
-        return trackRepo.findByApplicationId(appId);
-    }
+    
 
     @Transactional(readOnly = true)
     public List<StageHistory> getHistory(Long appId, CurrentUser user) {
@@ -205,21 +188,23 @@ public class WorkflowService {
             throw new WorkflowException("Cannot disburse. Pending tracks: " + pending);
     }
 
-    private void createTracks(Application app, ClientConfig cfg) {
+        private void createTracks(Application app, ClientConfig cfg) {
         Long appId = app.getId();
         if (!trackRepo.findByApplicationId(appId).isEmpty()) return;
-        for (String type : cfg.tracks()) saveTrack(appId, type, "DEFAULT");
+        for (String type : cfg.tracks()) saveTrack(appId, cfg, type, "DEFAULT");
         ruleEngine.fire(app, cfg.rules()).forEach((type, reason) -> {
-            if (!cfg.tracks().contains(type)) saveTrack(appId, type, "RULE: " + reason);
+            if (!cfg.tracks().contains(type)) saveTrack(appId, cfg, type, "RULE: " + reason);
         });
     }
 
-    private void saveTrack(Long appId, String type, String trigger) {
+    private void saveTrack(Long appId, ClientConfig cfg, String type, String trigger) {
         Track t = new Track();
         t.setApplicationId(appId);
         t.setTrackType(type);
         t.setStatus(TrackStatus.PENDING);
         t.setTriggeredBy(trigger);
+        TrackFlowDef flow = cfg.flowFor(type);
+        if (flow != null) t.setCurrentStep(flow.steps().get(0).key());
         t.setStartedAt(LocalDateTime.now());
         trackRepo.save(t);
     }

@@ -114,3 +114,18 @@ textarea.invalid, select.invalid { border-color: #b91c1c; }
 .repeat-item { border: 1px dashed #d1d5db; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
 .repeat-item > button { margin-top: 8px; }
 .form-actions { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+/* tracks */
+.track { border: 1px solid #eef0f3; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; }
+.track > summary { cursor: pointer; list-style: none; }
+.track > summary::-webkit-details-marker { display: none; }
+.track[open] > summary { margin-bottom: 10px; }
+.track-body { padding-top: 4px; }
+.stages.steps { margin-bottom: 12px; }
+.stages.steps .stage { min-width: 90px; }
+.track-step { border-top: 1px solid #eef0f3; padding: 10px 0 4px; }
+.track-step > summary { cursor: pointer; list-style: none; margin-bottom: 8px; }
+.track-step > summary::-webkit-details-marker { display: none; }
+.your-turn { color: #2b59c3; font-weight: 600; }
+.reopen { margin-top: 10px; gap: 8px; }
+.reopen input { flex: 1; }
+.track .row { display: flex; gap: 8px; align-items: center; }

@@ -1,21 +1,33 @@
 package com.ram.los.controller;
 
-import com.ram.los.config.LosProperties.ClientConfig;
-import com.ram.los.dto.*;
-import com.ram.los.entity.Application;
-import com.ram.los.enums.TrackStatus;
-import com.ram.los.exception.ForbiddenActionException;
-import com.ram.los.security.CurrentUser;
-import com.ram.los.service.CreditCalc;
-import com.ram.los.service.WorkflowService;
-import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import com.ram.los.config.LosProperties.ClientConfig;
+import com.ram.los.dto.ApplicationResponse;
+import com.ram.los.dto.CreateApplicationRequest;
+import com.ram.los.dto.CreditSummary;
+import com.ram.los.dto.HistoryResponse;
+import com.ram.los.dto.ReasonRequest;
+import com.ram.los.dto.TrackResponse;
+import com.ram.los.entity.Application;
+import com.ram.los.exception.ForbiddenActionException;
+import com.ram.los.security.CurrentUser;
+import com.ram.los.service.CreditCalc;
+import com.ram.los.service.TrackService;
+import com.ram.los.service.WorkflowService;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
@@ -23,6 +35,7 @@ public class ApplicationController {
 
     private final WorkflowService workflow;
     private final CreditCalc creditCalc;
+    private final TrackService trackService;
 
     @PostMapping("/applications")
     @ResponseStatus(HttpStatus.CREATED)
@@ -62,7 +75,7 @@ public class ApplicationController {
 
     @GetMapping("/applications/{id}/tracks")
     public List<TrackResponse> tracks(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return workflow.getTracks(id, CurrentUser.from(jwt)).stream().map(TrackResponse::from).toList();
+        return trackService.list(id, CurrentUser.from(jwt));
     }
 
     @GetMapping("/applications/{id}/history")
@@ -78,12 +91,6 @@ public class ApplicationController {
         if (!cfg.creditVisibleTo(user.role()))
             throw new ForbiddenActionException("Credit assessment is not visible to " + user.role());
         return creditCalc.summarize(a, cfg);
-    }
-
-    @PatchMapping("/tracks/{trackId}")
-    public TrackResponse updateTrack(@AuthenticationPrincipal Jwt jwt, @PathVariable Long trackId,
-                                     @RequestParam TrackStatus status) {
-        return TrackResponse.from(workflow.updateTrack(trackId, status, CurrentUser.from(jwt)));
     }
 
     /** The logged-in user's own client configuration. */

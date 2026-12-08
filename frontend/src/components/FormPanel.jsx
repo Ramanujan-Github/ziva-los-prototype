@@ -71,7 +71,7 @@ function Field({ f, value, onChange, error, readOnly }) {
   );
 }
 
-export default function FormPanel({ appId, form, app, onSaved }) {
+export default function FormPanel({ appId, form, app, onSaved, onSave }) {
   const [values, setValues] = useState(form.data || {});
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState(null);
@@ -99,7 +99,8 @@ export default function FormPanel({ appId, form, app, onSaved }) {
     setMsg(null);
     setErrors({});
     try {
-      await api.saveForm(appId, form.key, values, submit);
+      if (onSave) await onSave(values, submit);
+      else await api.saveForm(appId, form.key, values, submit);
       setMsg({ ok: true, text: submit ? "Submitted" : "Draft saved" });
       onSaved?.();
     } catch (e) {

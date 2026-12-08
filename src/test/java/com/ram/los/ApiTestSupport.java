@@ -17,8 +17,10 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -52,6 +54,10 @@ abstract class ApiTestSupport {
              "existingEmi":8000,"propertyValue":4000000,"loanAmount":2500000,
              "tenureMonths":240,"cibilScore":600}""";
 
+    /** Sensible values for track steps, so a cleared valuation doesn't set the property value to 1. */
+    protected static final Map<String, Object> REALISTIC = Map.of(
+            "marketValue", 3000000, "distressValue", 2400000, "decision", "APPROVED");
+
     /** A logged-in user, as if they presented a valid JWT. */
     protected static RequestPostProcessor as(String client, String role) {
         String username = client.toLowerCase() + "." + role.toLowerCase();
@@ -79,7 +85,6 @@ abstract class ApiTestSupport {
     // ---------- forms ----------
 
     /** Fills every empty field of the open form with a valid sample value, applies overrides, and submits. */
-    @SuppressWarnings("unchecked")
     protected void completeOpenForm(int id, String client, String role, Map<String, Object> overrides) throws Exception {
         String res = mvc.perform(get("/applications/{id}/forms", id).with(as(client, role)))
                 .andExpect(status().isOk())
@@ -87,35 +92,40 @@ abstract class ApiTestSupport {
         List<Map<String, Object>> open = JsonPath.read(res, "$[?(@.editable == true)]");
 
         for (Map<String, Object> form : open) {
-            Map<String, Object> data = new LinkedHashMap<>((Map<String, Object>) form.get("data"));
-            Map<String, Object> def = (Map<String, Object>) form.get("definition");
-
-            for (Map<String, Object> s : (List<Map<String, Object>>) def.get("sections")) {
-                List<Map<String, Object>> fields = (List<Map<String, Object>>) s.get("fields");
-                if (Boolean.TRUE.equals(s.get("repeat"))) {
-                    int n = s.get("minItems") == null ? 1 : ((Number) s.get("minItems")).intValue();
-                    List<Map<String, Object>> items = new ArrayList<>();
-                    for (int i = 0; i < n; i++) {
-                        Map<String, Object> item = new LinkedHashMap<>();
-                        for (Map<String, Object> f : fields) item.put((String) f.get("key"), sample(f));
-                        items.add(item);
-                    }
-                    data.put((String) s.get("key"), items);
-                } else {
-                    for (Map<String, Object> f : fields) {
-                        String k = (String) f.get("key");
-                        if (data.get(k) == null) data.put(k, sample(f));
-                    }
-                }
-            }
-            data.putAll(overrides);
-
-            String body = json.writeValueAsString(Map.of("data", data, "submit", true));
+            String body = json.writeValueAsString(Map.of("data", filled(form, overrides), "submit", true));
             mvc.perform(put("/applications/{id}/forms/{key}", id, form.get("key"))
                             .with(as(client, role))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                .andExpect(status().isOk());
         }
+    }
+
+    /** A form's current values, with every empty field given a valid sample value, then the overrides. */
+    @SuppressWarnings("unchecked")
+    protected Map<String, Object> filled(Map<String, Object> form, Map<String, Object> overrides) {
+        Map<String, Object> data = new LinkedHashMap<>((Map<String, Object>) form.get("data"));
+        Map<String, Object> def = (Map<String, Object>) form.get("definition");
+
+        for (Map<String, Object> s : (List<Map<String, Object>>) def.get("sections")) {
+            List<Map<String, Object>> fields = (List<Map<String, Object>>) s.get("fields");
+            if (Boolean.TRUE.equals(s.get("repeat"))) {
+                int n = s.get("minItems") == null ? 1 : ((Number) s.get("minItems")).intValue();
+                List<Map<String, Object>> items = new ArrayList<>();
+                for (int i = 0; i < n; i++) {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    for (Map<String, Object> f : fields) item.put((String) f.get("key"), sample(f));
+                    items.add(item);
+                }
+                data.put((String) s.get("key"), items);
+            } else {
+                for (Map<String, Object> f : fields) {
+                    String k = (String) f.get("key");
+                    if (data.get(k) == null) data.put(k, sample(f));
+                }
+            }
+        }
+        data.putAll(overrides);
+        return data;
     }
 
     /** A valid value for a field definition. */
@@ -172,9 +182,57 @@ abstract class ApiTestSupport {
         move(id, client, "SALES", 1);
     }
 
-    protected List<Integer> trackIds(int id, String client) throws Exception {
-        String res = mvc.perform(get("/applications/{id}/tracks", id).with(as(client, "CREDIT")))
+    // ---------- tracks ----------
+
+    protected String tracks(int id, String client) throws Exception {
+        return mvc.perform(get("/applications/{id}/tracks", id).with(as(client, "CREDIT")))
+                .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(res, "$[*].id");
+    }
+
+    @SuppressWarnings("unchecked")
+    protected Map<String, Object> track(int id, String client, String type) throws Exception {
+        List<Map<String, Object>> found = JsonPath.read(tracks(id, client), "$[?(@.trackType=='" + type + "')]");
+        if (found.isEmpty()) throw new AssertionError("No " + type + " track on application " + id);
+        return found.get(0);
+    }
+
+    protected List<Integer> trackIds(int id, String client) throws Exception {
+        return JsonPath.read(tracks(id, client), "$[*].id");
+    }
+
+    /** Saves or submits a step of a track with sample values plus the overrides. */
+    @SuppressWarnings("unchecked")
+    protected ResultActions step(int id, String client, String type, String stepKey, String role,
+                                 Map<String, Object> overrides, boolean submit) throws Exception {
+        Map<String, Object> t = track(id, client, type);
+        Map<String, Object> step = ((List<Map<String, Object>>) t.get("steps")).stream()
+                .filter(st -> stepKey.equals(st.get("key"))).findFirst()
+                .orElseThrow(() -> new AssertionError(type + " has no step " + stepKey));
+        Map<String, Object> data = submit ? filled(step, overrides) : new LinkedHashMap<>(overrides);
+        return mvc.perform(put("/tracks/{t}/steps/{s}", t.get("id"), stepKey).with(as(client, role))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("data", data, "submit", submit))));
+    }
+
+    /** Works every pending track to CLEARED: flow tracks step by step (approving), others by hand. */
+    @SuppressWarnings("unchecked")
+    protected void clearAllTracks(int id, String client) throws Exception {
+        for (int guard = 0; guard < 50; guard++) {
+            List<Map<String, Object>> pending = JsonPath.read(tracks(id, client), "$[?(@.status=='PENDING')]");
+            if (pending.isEmpty()) return;
+            Map<String, Object> t = pending.get(0);
+            if (!Boolean.TRUE.equals(t.get("hasFlow"))) {
+                mvc.perform(patch("/tracks/{t}", t.get("id")).param("status", "CLEARED").with(as(client, "CREDIT")))
+                   .andExpect(status().isOk());
+                continue;
+            }
+            String key = (String) t.get("currentStep");
+            Map<String, Object> st = ((List<Map<String, Object>>) t.get("steps")).stream()
+                    .filter(x -> key.equals(x.get("key"))).findFirst().orElseThrow();
+            step(id, client, (String) t.get("trackType"), key, (String) st.get("owner"), REALISTIC, true)
+                    .andExpect(status().isOk());
+        }
+        throw new AssertionError("Tracks did not clear");
     }
 }

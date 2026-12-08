@@ -46,6 +46,9 @@ export const api = {
   history: (id) => data(http.get(`/applications/${id}/history`)),
   credit: (id) => data(http.get(`/applications/${id}/credit`)),
   updateTrack: (trackId, status) => data(http.patch(`/tracks/${trackId}`, null, { params: { status } })),
+    saveTrackStep: (trackId, stepKey, values, submit) =>
+    data(http.put(`/tracks/${trackId}/steps/${stepKey}`, { data: values, submit })),
+  reopenTrack: (trackId, reason) => data(http.post(`/tracks/${trackId}/reopen`, { reason })),
 
   documents: (id) => data(http.get(`/applications/${id}/documents`)),
   uploadDocument: (id, type, file) => {
