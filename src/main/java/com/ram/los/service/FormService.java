@@ -1,5 +1,7 @@
 package com.ram.los.service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,6 +18,8 @@ import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.config.LosProperties.FormDef;
 import com.ram.los.config.LosProperties.StageConfig;
+import com.ram.los.config.LosProperties.TrackStepDef;
+import com.ram.los.dto.CreditSummary;
 import com.ram.los.dto.FormView;
 import com.ram.los.entity.Application;
 import com.ram.los.entity.FormSubmission;
@@ -46,6 +50,11 @@ public class FormService {
     private final StageHistoryRepository historyRepo;
     private final LosProperties props;
     private final FormEngine engine;
+    private final CreditCalc creditCalc;
+
+    /** Dedupe: other applications whose lead form has the same PAN. */
+    private static final String DEDUPE_FORM = "lead";
+    private static final String DEDUPE_FIELD = "pan";
 
     // ================= queries =================
 
@@ -59,7 +68,7 @@ public class FormService {
         List<StageConfig> stages = cfg.stages();
         int current = indexOf(stages, app.getCurrentStage());
         Map<String, FormSubmission> saved = savedForms(appId);
-        Map<String, Map<String, Object>> sources = dataByKey(saved);
+        Map<String, Map<String, Object>> sources = sources(app, cfg, saved);
 
         List<FormView> out = new ArrayList<>();
         for (int i = 0; i <= current; i++) {
@@ -67,12 +76,6 @@ public class FormService {
             if (s.form() != null) out.add(view(app, cfg, s, saved, sources, i == current, user));
         }
         return out;
-    }
-
-    /** Saved values of every stage form of an application, by form key (used for pre-filling elsewhere). */
-    @Transactional(readOnly = true)
-    public Map<String, Map<String, Object>> savedData(Long appId) {
-        return dataByKey(savedForms(appId));
     }
 
     // ================= commands =================
@@ -91,6 +94,8 @@ public class FormService {
 
         FormDef def = cfg.forms().get(formKey);
         Map<String, Object> clean = engine.sanitize(def, data);
+        // read-only values (calculations, earlier results) always come from the server
+        engine.refreshReadonly(def, clean, app, sources(app, cfg, savedForms(appId)));
 
         if (submit) {
             Map<String, String> errors = engine.validate(def, clean, app);
@@ -117,7 +122,7 @@ public class FormService {
         repo.save(sub);
 
         Map<String, FormSubmission> saved = savedForms(appId);
-        return view(app, cfg, stage, saved, dataByKey(saved), true, user);
+        return view(app, cfg, stage, saved, sources(app, cfg, saved), true, user);
     }
 
     // ================= gate (called by the workflow) =================
@@ -140,7 +145,10 @@ public class FormService {
         FormDef def = cfg.forms().get(stage.form());
         FormSubmission sub = saved.get(stage.form());
         Map<String, Object> data = sub == null ? new LinkedHashMap<>() : engine.read(sub.getData());
-        engine.prefill(def, data, app, sources);
+        if (sub != null && sub.getStatus() == FormStatus.SUBMITTED)
+            engine.prefill(def, data, app, sources);            // a submitted form keeps its snapshot
+        else
+            engine.refreshReadonly(def, data, app, sources);    // otherwise show current values
 
         boolean editable = isCurrent && app.getStatus() == AppStatus.ACTIVE && stage.role() == user.role();
         return new FormView(stage.form(), def.title(), stage.name(), stage.role(),
@@ -155,10 +163,55 @@ public class FormService {
                 .collect(Collectors.toMap(FormSubmission::getFormKey, Function.identity()));
     }
 
-    private Map<String, Map<String, Object>> dataByKey(Map<String, FormSubmission> saved) {
+    /**
+     * What a form can pre-fill from: stage forms (by key), track step forms (by form key),
+     * and "calc": the credit calculation and dedupe results for this application.
+     */
+    private Map<String, Map<String, Object>> sources(Application app, ClientConfig cfg,
+                                                     Map<String, FormSubmission> saved) {
         Map<String, Map<String, Object>> out = new HashMap<>();
         saved.forEach((k, s) -> out.put(k, engine.read(s.getData())));
+
+        if (cfg.trackFlows() != null)
+            cfg.trackFlows().forEach((type, flow) -> {
+                for (TrackStepDef st : flow.steps()) {
+                    FormSubmission s = saved.get(type + "." + st.key());
+                    if (s != null) out.put(st.form(), engine.read(s.getData()));
+                }
+            });
+
+        out.put("calc", calc(app, cfg, out.get(DEDUPE_FORM)));
         return out;
+    }
+
+    private Map<String, Object> calc(Application app, ClientConfig cfg, Map<String, Object> dedupeSource) {
+        Map<String, Object> c = new HashMap<>();
+        c.put("roi", BigDecimal.valueOf(cfg.roi()));
+        try {
+            CreditSummary s = creditCalc.summarize(app, cfg);
+            c.put("emi", s.emi());
+            c.put("foirPercent", percent(s.foir()));
+            c.put("ltvPercent", percent(s.ltv()));
+            c.put("maxByFoir", s.maxByFoir());
+            c.put("maxByLtv", s.maxByLtv());
+            c.put("eligibleAmount", s.eligibleAmount());
+        } catch (WorkflowException e) {
+            // not enough data yet to calculate
+        }
+
+        Object key = dedupeSource == null ? null : dedupeSource.get(DEDUPE_FIELD);
+        if (key != null) {
+            List<Long> matches = repo.findMatches(DEDUPE_FORM, DEDUPE_FIELD, key.toString(),
+                    app.getClientId(), app.getId());
+            c.put("dedupeMatches", matches.size());
+            c.put("dedupeIds", matches.isEmpty() ? "None"
+                    : matches.stream().map(id -> "#" + id).collect(Collectors.joining(", ")));
+        }
+        return c;
+    }
+
+    private static BigDecimal percent(BigDecimal fraction) {
+        return fraction.multiply(BigDecimal.valueOf(100)).setScale(2, RoundingMode.HALF_UP);
     }
 
     private Application scoped(Long appId, CurrentUser user) {

@@ -11,7 +11,6 @@ import java.util.regex.PatternSyntaxException;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
-import com.ram.los.config.LosProperties.*;
 import com.ram.los.config.LosProperties.ClientConfig;
 import com.ram.los.config.LosProperties.DocRequirement;
 import com.ram.los.config.LosProperties.DocumentsConfig;
@@ -248,6 +247,8 @@ public class ConfigValidator implements InitializingBean {
         if (dot <= 0) return false;
         String source = expr.substring(0, dot);
         String field = expr.substring(dot + 1);
-        return source.equals("app") ? FormEngine.BINDABLE.contains(field) : formKeys.contains(source);
+        if (source.equals("app")) return FormEngine.BINDABLE.contains(field);
+        if (source.equals("calc")) return FormEngine.CALC_FIELDS.contains(field);
+        return formKeys.contains(source);
     }
 }

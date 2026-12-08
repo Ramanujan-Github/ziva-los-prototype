@@ -8,7 +8,7 @@ los:
       max-foir: 0.5
       max-ltv: 0.8
       credit-visible-to: [CREDIT, OPS]
-      tracks: [CAM, TECHNICAL, LEGAL, RCU]
+      tracks: [TECHNICAL, LEGAL, RCU]
       rules:
         - { field: cibilScore, op: LT, value: "650", track: CREDIT_VERIF }
         - { field: employmentType, op: EQ, value: SELF_EMP, track: CREDIT_VERIF }
@@ -19,7 +19,7 @@ los:
         - { name: APPLICATION, role: SALES, form: application }
         - { name: DOC_COLLECTION, role: SALES }
         - { name: DOC_VERIFICATION, role: CREDIT }
-        - { name: CAM, role: CREDIT }
+        - { name: CAM, role: CREDIT, form: cam }
         - { name: CREDIT_APPROVAL, role: CREDIT }
         - { name: SANCTION, role: OPS }
         - { name: DISBURSED, role: OPS }
@@ -182,6 +182,74 @@ los:
             - title: "Declaration"
               fields:
                 - { key: declaration, label: "I confirm the information given is true and complete", type: BOOLEAN, required: true, requiredValue: "true" }
+
+        # ---------- CAM (credit appraisal memo) ----------
+
+        cam:
+          title: "Credit appraisal memo (CAM)"
+          sections:
+            - title: "Eligibility (calculated)"
+              fields:
+                - { key: propertyValue, label: "Property value (after valuation)", type: MONEY, readonly: true, prefill: app.propertyValue }
+                - { key: emi, label: "EMI on requested amount", type: MONEY, readonly: true, prefill: calc.emi }
+                - { key: foirPercent, label: "FOIR (%)", type: NUMBER, readonly: true, prefill: calc.foirPercent }
+                - { key: ltvPercent, label: "LTV (%)", type: NUMBER, readonly: true, prefill: calc.ltvPercent }
+                - { key: eligibleAmount, label: "Eligible amount", type: MONEY, readonly: true, prefill: calc.eligibleAmount }
+                - { key: roi, label: "Rate of interest (%)", type: NUMBER, readonly: true, prefill: calc.roi }
+            - title: "Technical and verification results"
+              fields:
+                - { key: approvedPropertyValue, label: "Technical: approved value", type: MONEY, readonly: true, prefill: techApproval.approvedValue }
+                - { key: legalOpinion, label: "Legal opinion", type: TEXT, readonly: true, prefill: legalOpinion.opinion }
+                - { key: rcuResult, label: "RCU result", type: TEXT, readonly: true, prefill: rcuReport.result }
+            - title: "Dedupe (same PAN on other files)"
+              fields:
+                - { key: dedupeMatches, label: "Matching files", type: NUMBER, readonly: true, prefill: calc.dedupeMatches }
+                - { key: dedupeIds, label: "Files", type: TEXT, readonly: true, prefill: calc.dedupeIds }
+                - { key: dedupeRemarks, label: "Dedupe remarks", type: TEXTAREA, required: true, showIf: { field: dedupeMatches, op: GT, value: "0" }, help: "Explain each matching file" }
+            - title: "Income"
+              fields:
+                - { key: netMonthlyIncome, label: "Assessed net monthly income (₹)", type: MONEY, required: true, min: 1, prefill: app.income }
+                - { key: incomeSource, label: "Main income source", type: SELECT, required: true, options: [SALARY, BUSINESS, PROFESSION, RENTAL] }
+                - { key: coApplicantIncome, label: "Co-applicant income considered (₹)", type: MONEY, min: 0 }
+                - { key: otherIncome, label: "Other income considered (₹)", type: MONEY, min: 0 }
+                - { key: householdExpenses, label: "Household expenses (₹/month)", type: MONEY, required: true, min: 0 }
+            - key: obligations
+              title: "Existing obligations"
+              repeat: true
+              maxItems: 10
+              fields:
+                - { key: lender, label: "Lender", type: TEXT, required: true }
+                - { key: loanType, label: "Type", type: SELECT, required: true, options: [HOME_LOAN, PERSONAL_LOAN, VEHICLE_LOAN, CREDIT_CARD, OTHER] }
+                - { key: emi, label: "EMI (₹)", type: MONEY, required: true, min: 0 }
+                - { key: toBeClosed, label: "To be closed before disbursal", type: BOOLEAN }
+            - title: "Insurance and charges"
+              fields:
+                - { key: insuranceOpted, label: "Insurance opted", type: BOOLEAN }
+                - { key: insurer, label: "Insurer", type: TEXT, required: true, showIf: { field: insuranceOpted, op: EQ, value: "true" } }
+                - { key: insurancePremium, label: "Premium (₹)", type: MONEY, required: true, min: 0, showIf: { field: insuranceOpted, op: EQ, value: "true" } }
+                - { key: processingFeePercent, label: "Processing fee (%)", type: NUMBER, required: true, min: 0, max: 3 }
+                - { key: processingFeeAmount, label: "Processing fee (₹)", type: MONEY, required: true, min: 0 }
+            - title: "Mandatory checks"
+              fields:
+                - { key: loginFeeStatus, label: "Login fee status", type: TEXT, readonly: true, prefill: loginFee.feeStatus, requiredValue: PAID }
+                - { key: cersaiSearchDone, label: "CERSAI search done", type: BOOLEAN, required: true, requiredValue: "true" }
+                - { key: cersaiRemarks, label: "CERSAI result", type: TEXT, required: true, example: "No prior charge registered" }
+                - { key: politicallyExposed, label: "Politically exposed / connected person", type: SELECT, required: true, options: [NO, YES] }
+                - { key: politicalDetails, label: "Political connection details", type: TEXTAREA, required: true, showIf: { field: politicallyExposed, op: EQ, value: "YES" } }
+            - key: deviations
+              title: "Deviations"
+              repeat: true
+              maxItems: 10
+              fields:
+                - { key: type, label: "Deviation", type: SELECT, required: true, options: [FOIR_ABOVE_NORM, LTV_ABOVE_NORM, CIBIL_BELOW_NORM, AGE_AT_MATURITY, POLITICALLY_EXPOSED, OTHER] }
+                - { key: description, label: "Details", type: TEXTAREA, required: true }
+                - { key: mitigant, label: "Mitigant", type: TEXTAREA, required: true }
+            - title: "Recommendation"
+              fields:
+                - { key: recommendedAmount, label: "Recommended amount (₹)", type: MONEY, required: true, min: 100000, prefill: app.loanAmount }
+                - { key: recommendedTenure, label: "Recommended tenure (months)", type: NUMBER, required: true, min: 12, max: 360, prefill: app.tenureMonths }
+                - { key: recommendation, label: "Recommendation", type: SELECT, required: true, options: [RECOMMEND_APPROVAL, RECOMMEND_REJECTION] }
+                - { key: camNotes, label: "Credit officer's notes", type: TEXTAREA, required: true }
 
         # ---------- track step forms ----------
 

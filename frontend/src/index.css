@@ -129,3 +129,4 @@ textarea.invalid, select.invalid { border-color: #b91c1c; }
 .reopen { margin-top: 10px; gap: 8px; }
 .reopen input { flex: 1; }
 .track .row { display: flex; gap: 8px; align-items: center; }
+.readonly-value { padding: 8px 10px; background: #f6f7f9; border: 1px solid #eef0f3; border-radius: 6px; font-weight: 600; min-height: 20px; }

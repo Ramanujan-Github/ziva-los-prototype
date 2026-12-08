@@ -40,6 +40,11 @@ public class FormEngine {
             "applicantName", "employmentType", "income", "existingEmi",
             "propertyValue", "loanAmount", "tenureMonths", "cibilScore");
 
+        /** Calculated values a form field can show with prefill: calc.<name>. FormService supplies them. */
+    public static final Set<String> CALC_FIELDS = Set.of(
+            "emi", "foirPercent", "ltvPercent", "maxByFoir", "maxByLtv", "eligibleAmount", "roi",
+            "dedupeMatches", "dedupeIds");
+
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern PHONE = Pattern.compile("^[6-9][0-9]{9}$");
     private static final int MAX_TEXT = 2000;
@@ -194,6 +199,21 @@ public class FormEngine {
             }
         }
     }
+
+        /**
+     * Read-only fields are never taken from the user: they are cleared and filled again
+     * from their source, so they always show current values (until the form is submitted).
+     */
+    public void refreshReadonly(FormDef def, Map<String, Object> data, Application app,
+                                Map<String, Map<String, Object>> sources) {
+        for (SectionDef s : def.sections()) {
+            if (Boolean.TRUE.equals(s.repeat())) continue;
+            for (FieldDef f : s.fields())
+                if (Boolean.TRUE.equals(f.readonly())) data.remove(f.key());
+        }
+        prefill(def, data, app, sources);
+    }
+
 
     private Object resolvePrefill(String expr, Application app, Map<String, Map<String, Object>> sources) {
         int dot = expr.indexOf('.');

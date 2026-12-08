@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, errMsg, fieldErrors, label } from "../api";
+import { api, errMsg, fieldErrors, inr, label } from "../api";
 
 /** Same show-if logic as the server: current item, then the whole form, then the application. */
 function conditionMet(cond, scope, root, app) {
@@ -37,6 +37,19 @@ function Field({ f, value, onChange, error, readOnly }) {
       </label>
     );
 
+      // calculated / carried-over values: shown as text, never edited
+  if (f.readonly) {
+    const shown = value === null || value === undefined || value === "" ? "-"
+      : f.type === "MONEY" ? inr(value) : f.type === "SELECT" ? label(value) : String(value);
+    return (
+      <label className="field">
+        <span>{f.label}</span>
+        <div className="readonly-value">{shown}</div>
+        {f.help && <small className="muted">{f.help}</small>}
+        {error && <small className="field-error">{error}</small>}
+      </label>
+    );
+  }
   let input;
   switch (f.type) {
     case "TEXTAREA":

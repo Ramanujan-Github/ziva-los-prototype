@@ -27,8 +27,7 @@ class TrackIntegrationTest extends ApiTestSupport {
 
         mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))
            .andExpect(jsonPath("$[?(@.trackType=='TECHNICAL')].hasFlow", hasItem(true)))
-           .andExpect(jsonPath("$[?(@.trackType=='TECHNICAL')].currentStep", hasItem("trigger")))
-           .andExpect(jsonPath("$[?(@.trackType=='CAM')].hasFlow", hasItem(false)));
+           .andExpect(jsonPath("$[?(@.trackType=='TECHNICAL')].currentStep", hasItem("trigger")));
 
         // each step belongs to one role, and only the open step can be filled
         step(id, "NIVARA", "TECHNICAL", "trigger", "OPS", Map.of(), true)

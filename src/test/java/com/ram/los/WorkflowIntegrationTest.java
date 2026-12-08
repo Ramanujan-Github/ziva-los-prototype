@@ -77,7 +77,7 @@ class WorkflowIntegrationTest extends ApiTestSupport {
         move(id, "NIVARA", "SALES", 1);                                   // -> DOC_VERIFICATION
 
         mvc.perform(get("/applications/{id}/tracks", id).with(as("NIVARA", "CREDIT")))
-           .andExpect(jsonPath("$[*].trackType", containsInAnyOrder("CAM", "TECHNICAL", "RCU", "LEGAL")));
+           .andExpect(jsonPath("$[*].trackType", containsInAnyOrder( "TECHNICAL", "RCU", "LEGAL")));
 
         // wrong role is blocked
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "SALES")))
