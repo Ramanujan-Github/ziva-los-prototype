@@ -40,6 +40,19 @@ export const api = {
   ckycSearch: (body) => data(http.post("/ckyc/search", body)),
   ckycOtp: (id, consent) => data(http.post(`/ckyc/${id}/otp`, { consent })),
   ckycDownload: (id, otp) => data(http.post(`/ckyc/${id}/download`, { otp })),
+  // quick start
+  intakeStart: (body) => data(http.post("/intake", body)),
+  intakeCkycOtp: (id) => data(http.post(`/intake/${id}/ckyc/otp`, { consent: true })),
+  intakeCkycFetch: (id, otp) => data(http.post(`/intake/${id}/ckyc/fetch`, { otp })),
+  intakeDigilockerOtp: (id) => data(http.post(`/intake/${id}/digilocker/otp`, { consent: true })),
+  intakeDigilockerFetch: (id, otp) => data(http.post(`/intake/${id}/digilocker/fetch`, { otp })),
+  intakeQr: (id, body) => data(http.post(`/intake/${id}/aadhaar-qr`, body)),
+  intakeManual: (id, body) => data(http.post(`/intake/${id}/manual`, body)),
+  intakeSkip: (id, source) => data(http.post(`/intake/${id}/skip`, { source })),
+  intakeCredit: (id) => data(http.post(`/intake/${id}/credit-report`, { consent: true })),
+  intakeBank: (id) => data(http.post(`/intake/${id}/bank-statements`, { consent: true })),
+  intakeCreate: (id, body) => data(http.post(`/intake/${id}/application`, body)),
+
   create: (body) => data(http.post("/applications", body)),
   move: (id) => data(http.post(`/applications/${id}/move`)),
   sendBack: (id, toStage, reason, category) =>

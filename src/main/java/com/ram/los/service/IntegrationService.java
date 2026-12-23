@@ -115,18 +115,7 @@ public class IntegrationService {
         IntegrationResult result = provider.call(new IntegrationContext(app, forms));
         int ms = (int) ((System.nanoTime() - start) / 1_000_000);
 
-        IntegrationCall call = new IntegrationCall();
-        call.setApplicationId(appId);
-        call.setKind(kind);
-        call.setProvider(ic.provider());
-        call.setStatus(result.status());
-        call.setSummary(truncate(result.summary(), 300));
-        call.setRequest(engine.write(result.request()));
-        call.setResponse(engine.write(result.response()));
-        call.setDurationMs(ms);
-        call.setCalledBy(user.actor());
-        call.setCalledAt(LocalDateTime.now());
-        callRepo.save(call);
+        saveCall(app, ic, result, ms, user);
 
         // a passed check can update the application, e.g. the bureau score replaces the declared one
         String reason = kind.title() + " (" + result.status() + "): " + result.summary();
@@ -148,6 +137,39 @@ public class IntegrationService {
         List<IntegrationCall> mine = callRepo.findByApplicationIdOrderByCalledAtDescIdDesc(appId).stream()
                 .filter(c -> c.getKind() == kind).toList();
         return view(app, cfg, ic, mine, user);
+    }
+
+    // ================= before an application exists (quick start) =================
+
+    /** True if the client uses this check. */
+    public boolean offers(ClientConfig cfg, IntegrationKind kind) {
+        return cfg.integrations() != null && cfg.integrations().stream().anyMatch(ic -> ic.kind() == kind);
+    }
+
+    /** Runs a check without saving anything. */
+    public IntegrationResult check(ClientConfig cfg, IntegrationKind kind, IntegrationContext ctx) {
+        return providers.get(key(kind, configFor(cfg, kind).provider())).call(ctx);
+    }
+
+    /** Records an earlier check on the new application, so it counts where a stage requires it. */
+    public void attach(Application app, IntegrationKind kind, IntegrationResult result, CurrentUser user) {
+        saveCall(app, configFor(config(app), kind), result, 0, user);
+        record(app, kind.title() + " (" + result.status() + "): " + result.summary() + " [quick start]", user);
+    }
+
+    private void saveCall(Application app, IntegrationConfig ic, IntegrationResult result, int ms, CurrentUser user) {
+        IntegrationCall call = new IntegrationCall();
+        call.setApplicationId(app.getId());
+        call.setKind(ic.kind());
+        call.setProvider(ic.provider());
+        call.setStatus(result.status());
+        call.setSummary(truncate(result.summary(), 300));
+        call.setRequest(engine.write(result.request()));
+        call.setResponse(engine.write(result.response()));
+        call.setDurationMs(ms);
+        call.setCalledBy(user.actor());
+        call.setCalledAt(LocalDateTime.now());
+        callRepo.save(call);
     }
 
     // ================= gate (called by the workflow) =================

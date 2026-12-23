@@ -55,7 +55,7 @@ public class FormService {
     private final FormEngine engine;
     private final CreditCalc creditCalc;
     private final IntegrationService integrations;
-    private final CkycService ckyc;
+    private final KycPrefill kyc;
 
     /** Dedupe: other applications whose lead form has the same PAN. */
     private static final String DEDUPE_FORM = "lead";
@@ -231,7 +231,7 @@ public class FormService {
 
     /**
      * What a form can pre-fill from: stage forms (by key), track step forms (by form key),
-     * integration results (pan, bureau, pennyDrop, aa), "ckyc" and "calc": the credit calculation
+     * integration results (pan, bureau, pennyDrop, aa), "kyc" and "calc": the credit calculation
      * and dedupe results for this application.
      */
     private Map<String, Map<String, Object>> sources(Application app, ClientConfig cfg,
@@ -250,8 +250,8 @@ public class FormService {
         // latest passed integration results: bureau.score, aa.avgMonthlyCredit, ...
         integrations.latestResults(app.getId()).forEach((kind, response) -> out.put(kind.source(), response));
 
-        // where the lead's details came from, and the CKYC record if one was fetched
-        if (cfg.ckyc() != null) out.put("ckyc", ckyc.prefillFor(app.getId()));
+        // the customer's identity details, and where they came from
+        if (cfg.ckyc() != null || cfg.quickStart() != null) out.put("kyc", kyc.forApplication(app.getId()));
 
         Map<String, Object> calc = calc(app, cfg, out.get(DEDUPE_FORM));
         out.put("calc", calc);

@@ -29,10 +29,11 @@ class MockAccountAggregator extends MockProvider {
     public IntegrationResult call(IntegrationContext ctx) {
         String pan = ctx.require("lead", "pan", "PAN in the Lead form");
         BigDecimal income = ctx.app().getIncome();
-        if (income == null) throw new com.ram.los.integration.IntegrationInputException("The applicant's income is missing");
         simulateLatency();
 
         int seed = seed(pan);
+        boolean declared = income != null;                       // not known yet in a quick start
+        if (!declared) income = BigDecimal.valueOf(35_000 + seed % 40 * 1_000L);
         // credits seen in the account: 85% to 105% of the declared income
         BigDecimal factor = BigDecimal.valueOf(85 + seed % 21).divide(BigDecimal.valueOf(100));
         BigDecimal avgCredit = income.multiply(factor).setScale(-2, RoundingMode.HALF_UP).setScale(2);
@@ -44,11 +45,11 @@ class MockAccountAggregator extends MockProvider {
         response.put("monthsAnalysed", 6);
         response.put("avgMonthlyCredit", avgCredit);
         response.put("avgBalance", income.multiply(BigDecimal.valueOf(0.6)).setScale(0, RoundingMode.HALF_UP));
-        response.put("salaryCredits", salaried ? "DETECTED" : "NOT_APPLICABLE");
+        response.put("salaryCredits", salaried || !declared ? "DETECTED" : "NOT_APPLICABLE");
         response.put("emiBounces", bounces);
 
         String summary = "6 months analysed: average credits ₹" + avgCredit.toPlainString()
-                + "/month vs declared ₹" + income.toPlainString() + ", " + bounces + " EMI bounce(s)";
+                + "/month" + (declared ? " vs declared ₹" + income.toPlainString() : "") + ", " + bounces + " EMI bounce(s)";
         return new IntegrationResult(IntegrationStatus.SUCCESS, summary, Map.of("consentFor", "6 months"),
                 response, Map.of());
     }

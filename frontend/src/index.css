@@ -161,3 +161,21 @@ select.suggested { border-color: #2b59c3; color: #2b59c3; }
 .ckyc .pair { display: contents; }
 .ckyc .otp { max-width: 200px; }
 .ckyc .error { margin: 12px 0 0; }
+/* quick start */
+ol.stages { list-style: none; padding: 0; margin-top: 0; max-width: 720px; }
+.sources { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 0 0 12px; margin: 0 0 14px; border-bottom: 1px solid #eef0f3; font-size: 13px; color: #6b7280; }
+.sources .current { color: #2b59c3; font-weight: 600; }
+.sources .done { color: #166534; font-weight: 600; }
+.form .wide { grid-column: 1 / -1; }
+.form label.check { flex-direction: row; gap: 8px; font-size: 14px; }
+.ckyc .check { margin: 10px 0; }
+.ckyc .form { max-width: none; }
+.ckyc .field input { width: 100%; }
+.ckyc .chips { align-items: center; }
+.grid.ckyc { margin-bottom: 0; }
+.ckyc dd .badge, .form label .badge { font-size: 11px; padding: 1px 7px; margin-left: 4px; font-weight: 500; }
+.skip { margin: 14px 0 0; }
+.address { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.address legend { font-size: 14px; padding: 0; margin-bottom: 6px; }
+p.hint.ckyc { margin: 0 0 12px; }
+.form input[readonly] { background: #f6f7f9; }

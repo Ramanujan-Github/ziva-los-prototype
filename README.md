@@ -107,6 +107,8 @@ Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts
 | To show | Use |
 |---|---|
 | CKYC fetch | any PAN, e.g. `ABCPK1234F`; the OTP is `123456` |
+| No DigiLocker account | a mobile ending in `1111` |
+| PAN not linked to Aadhaar | a PAN ending in `Y` |
 | CKYC record not found / service down | PAN ending in `N` / `X`, e.g. `ABCPK1234N` |
 | Mobile not registered with CKYC | a mobile ending in `0000` |
 | PAN in someone else's name | a PAN ending in `Z`, e.g. `ABCDE1234Z` |
@@ -183,7 +185,9 @@ Invalid clients.yml:
  - [acme] gate-stage 'DISBURSE' is not a stage
 ```
 
-**Optional: lead entry from CKYC.** Add `ckyc: { provider: mock }` to the block. Without it, leads are entered by hand only. A form field can use the record with `prefill: ckyc.<name>` (editable) or `lockedFrom: ckyc.verifiedPan` (read-only when fetched).
+**Optional: lead entry from CKYC.** Add `ckyc: { provider: mock }` to the block. Without it, leads are entered by hand only. A form field can use the record with `prefill: kyc.<name>` (editable) or `lockedFrom: kyc.verifiedPan` (read-only when fetched).
+
+**Optional: quick start.** Add `quick-start: { provider: mock, identity-sources: [CKYC, DIGILOCKER, AADHAAR_QR, MANUAL] }`. Sales types a PAN, mobile and loan amount; identity comes from the first source that works, income and credit from the bank statements and credit report. The order is the client's choice, but it must end with `MANUAL`.
 
 **What needs code:** a new kind of rule field (only `cibilScore`, `employmentType`, `loanAmount` and `income` are supported today, see `RuleEngine.SUPPORTED_FIELDS`) or a new kind of workflow behaviour.
 
@@ -199,6 +203,7 @@ All endpoints except login and docs need `Authorization: Bearer <token>`. Full i
 | GET | `/auth/me` | any | Current user |
 | GET | `/clients/me` | any | Your client's workflow config |
 | GET | `/applications` | any | Your client's applications |
+| POST | `/intake` | SALES | Quick start from PAN, mobile and loan amount; `/intake/{id}/...` runs each step |
 | POST | `/ckyc/search` | SALES | Look a customer up in CKYC by PAN or CKYC number (masked result) |
 | POST | `/ckyc/{id}/otp` | SALES | Send the consent OTP to the customer |
 | POST | `/ckyc/{id}/download` | SALES | Fetch the record with the OTP |

@@ -33,6 +33,8 @@ los:
         - { kind: ACCOUNT_AGGREGATOR, provider: mock, from-stage: CAM, role: CREDIT, required-by: CAM }
       # lead entry can fetch the customer's details from CKYC; leave this out for manual entry only
       ckyc: { provider: mock }
+      # quick start: PAN, mobile and loan amount, the rest fetched. Identity sources are tried in this order
+      quick-start: { provider: mock, identity-sources: [CKYC, DIGILOCKER, AADHAAR_QR, MANUAL] }
       # R7: every send-back needs one of these categories. Keywords sort old free-text remarks.
       send-back-reasons:
         - { code: DOCUMENT_MISSING, label: "Document missing", keywords: [missing, not uploaded, not submitted, pending document] }
@@ -101,9 +103,9 @@ los:
                 - { key: source, label: "Loan source", type: SELECT, required: true, options: [BRANCH_WALK_IN, DSA, CONNECTOR, REFERRAL, DIGITAL] }
             - title: "Applicant"
               fields:
-                - { key: applicantName, label: "Full name", type: TEXT, required: true, bind: applicantName, lockedFrom: ckyc.verifiedName }
-                - { key: mobile, label: "Mobile", type: PHONE, required: true, example: "9876543210", prefill: ckyc.mobile }
-                - { key: pan, label: "PAN", type: TEXT, required: true, pattern: "[A-Z]{5}[0-9]{4}[A-Z]", example: "ABCDE1234F", prefill: ckyc.pan, lockedFrom: ckyc.verifiedPan }
+                - { key: applicantName, label: "Full name", type: TEXT, required: true, bind: applicantName, lockedFrom: kyc.verifiedName }
+                - { key: mobile, label: "Mobile", type: PHONE, required: true, example: "9876543210", prefill: kyc.mobile }
+                - { key: pan, label: "PAN", type: TEXT, required: true, pattern: "[A-Z]{5}[0-9]{4}[A-Z]", example: "ABCDE1234F", prefill: kyc.pan, lockedFrom: kyc.verifiedPan }
                 - { key: employmentType, label: "Employment type", type: SELECT, required: true, options: [SALARIED, SELF_EMP], bind: employmentType }
                 - { key: income, label: "Monthly income (₹)", type: MONEY, required: true, min: 1, bind: income }
                 - { key: existingEmi, label: "Existing EMIs (₹/month)", type: MONEY, required: true, min: 0, bind: existingEmi }
@@ -114,11 +116,11 @@ los:
                 - { key: propertyCity, label: "City", type: TEXT, required: true }
             - title: "Source of details"
               fields:
-                - { key: entryMode, label: "Customer details from", type: TEXT, readonly: true, prefill: ckyc.entryMode }
+                - { key: entryMode, label: "Identity details from", type: TEXT, readonly: true, prefill: kyc.entryMode }
                 - { key: duplicateFiles, label: "Other files with this PAN", type: TEXT, readonly: true, prefill: calc.dedupeIds, help: "Checked when the form is saved" }
-                - { key: ckycNumber, label: "CKYC number", type: TEXT, readonly: true, prefill: ckyc.ckycNumber, showIf: { field: entryMode, op: EQ, value: CKYC } }
-                - { key: ckycConsentAt, label: "Customer consent (OTP)", type: TEXT, readonly: true, prefill: ckyc.consentAt, showIf: { field: entryMode, op: EQ, value: CKYC } }
-                - { key: ckycDate, label: "KYC last updated", type: TEXT, readonly: true, prefill: ckyc.kycDate, showIf: { field: entryMode, op: EQ, value: CKYC } }
+                - { key: ckycNumber, label: "CKYC number", type: TEXT, readonly: true, prefill: kyc.ckycNumber, showIf: { field: entryMode, op: EQ, value: CKYC } }
+                - { key: identityAt, label: "Details taken on", type: TEXT, readonly: true, prefill: kyc.fetchedAt }
+                - { key: ckycDate, label: "KYC last updated", type: TEXT, readonly: true, prefill: kyc.kycDate, showIf: { field: entryMode, op: EQ, value: CKYC } }
 
         loginFee:
           title: "Login fee"
@@ -162,17 +164,17 @@ los:
           sections:
             - title: "Personal details"
               fields:
-                - { key: dateOfBirth, label: "Date of birth", type: DATE, required: true, lockedFrom: ckyc.verifiedDob }
-                - { key: gender, label: "Gender", type: SELECT, required: true, options: [MALE, FEMALE, OTHER], prefill: ckyc.gender }
+                - { key: dateOfBirth, label: "Date of birth", type: DATE, required: true, lockedFrom: kyc.verifiedDob }
+                - { key: gender, label: "Gender", type: SELECT, required: true, options: [MALE, FEMALE, OTHER], prefill: kyc.gender }
                 - { key: maritalStatus, label: "Marital status", type: SELECT, required: true, options: [SINGLE, MARRIED, WIDOWED, DIVORCED] }
-                - { key: fatherName, label: "Father's name", type: TEXT, required: true, prefill: ckyc.fatherName }
-                - { key: motherName, label: "Mother's name", type: TEXT, prefill: ckyc.motherName }
-                - { key: email, label: "Email", type: EMAIL, required: true, example: "name@example.com", prefill: ckyc.email }
-                - { key: aadhaarLast4, label: "Aadhaar (last 4 digits only)", type: TEXT, required: true, pattern: "[0-9]{4}", example: "1234", help: "Only the last 4 digits are stored" }
+                - { key: fatherName, label: "Father's name", type: TEXT, required: true, prefill: kyc.fatherName }
+                - { key: motherName, label: "Mother's name", type: TEXT, prefill: kyc.motherName }
+                - { key: email, label: "Email", type: EMAIL, required: true, example: "name@example.com", prefill: kyc.email }
+                - { key: aadhaarLast4, label: "Aadhaar (last 4 digits only)", type: TEXT, required: true, pattern: "[0-9]{4}", example: "1234", prefill: kyc.aadhaarLast4, help: "Only the last 4 digits are stored" }
                 - { key: cibilScore, label: "CIBIL score (from the bureau pull)", type: NUMBER, readonly: true, bind: cibilScore }
             - title: "Residence"
               fields:
-                - { key: currentAddress, label: "Current address", type: TEXTAREA, required: true, prefill: ckyc.currentAddress, help: "Confirm with the customer: a CKYC address can be old" }
+                - { key: currentAddress, label: "Current address", type: TEXTAREA, required: true, prefill: kyc.currentAddress, help: "Confirm with the customer: a CKYC address can be old" }
                 - { key: residenceType, label: "Residence type", type: SELECT, required: true, options: [OWNED, RENTED, PARENTAL, COMPANY_PROVIDED] }
                 - { key: yearsAtAddress, label: "Years at this address", type: NUMBER, required: true, min: 0, max: 80 }
             - title: "Employment"
@@ -247,6 +249,7 @@ los:
                 - { key: bankAccountCheck, label: "Bank account check", type: TEXT, readonly: true, prefill: pennyDrop.accountStatus }
             - title: "Dedupe (same PAN on other files)"
               fields:
+                - { key: identitySource, label: "Identity details from", type: TEXT, readonly: true, prefill: kyc.entryMode, help: "MANUAL needs a closer check" }
                 - { key: dedupeMatches, label: "Matching files", type: NUMBER, readonly: true, prefill: calc.dedupeMatches }
                 - { key: dedupeIds, label: "Files", type: TEXT, readonly: true, prefill: calc.dedupeIds }
                 - { key: dedupeRemarks, label: "Dedupe remarks", type: TEXTAREA, required: true, showIf: { field: dedupeMatches, op: GT, value: "0" }, help: "Explain each matching file" }

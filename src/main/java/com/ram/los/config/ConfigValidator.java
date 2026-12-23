@@ -24,10 +24,12 @@ import com.ram.los.config.LosProperties.SectionDef;
 import com.ram.los.config.LosProperties.StageConfig;
 import com.ram.los.config.LosProperties.TrackStepDef;
 import com.ram.los.enums.FieldType;
+import com.ram.los.enums.IdentitySource;
 import com.ram.los.enums.IntegrationKind;
 import com.ram.los.enums.RuleOp;
 import com.ram.los.service.CkycService;
 import com.ram.los.service.FormEngine;
+import com.ram.los.service.IntakeService;
 import com.ram.los.service.IntegrationService;
 import com.ram.los.service.RuleEngine;
 
@@ -42,6 +44,7 @@ public class ConfigValidator implements InitializingBean {
     private final LosProperties props;
     private final IntegrationService integrations;
     private final CkycService ckyc;
+    private final IntakeService intake;
 
     @Override
     public void afterPropertiesSet() {
@@ -115,6 +118,7 @@ public class ConfigValidator implements InitializingBean {
         validateReasons(p, c, errors);
         if (c.ckyc() != null && !ckyc.hasProvider(c.ckyc().provider()))
             errors.add(p + "ckyc: no provider called '" + c.ckyc().provider() + "'");
+        validateQuickStart(p, c, errors);
 
         // R3: time limits
         if (c.trackSlaDays() != null && c.trackSlaDays() <= 0) errors.add(p + "track-sla-days must be positive");
@@ -123,6 +127,22 @@ public class ConfigValidator implements InitializingBean {
                 if (flow.slaDays() != null && flow.slaDays() <= 0)
                     errors.add(p + "track-flows." + type + ": sla-days must be positive");
             });
+    }
+
+    private void validateQuickStart(String p, ClientConfig c, List<String> errors) {
+        if (c.quickStart() == null) return;
+        String qp = p + "quick-start: ";
+        List<IdentitySource> sources = c.quickStart().identitySources();
+        if (sources == null || sources.isEmpty() || sources.get(sources.size() - 1) != IdentitySource.MANUAL) {
+            errors.add(qp + "identity-sources must end with MANUAL");
+            return;
+        }
+        if (new HashSet<>(sources).size() != sources.size()) errors.add(qp + "an identity source is listed twice");
+        if (sources.contains(IdentitySource.CKYC) && c.ckyc() == null) errors.add(qp + "CKYC needs a ckyc block");
+        for (IdentitySource s : sources)
+            if (!intake.hasProvider(s, c.quickStart().provider()))
+                errors.add(qp + "no " + s + " provider called '" + c.quickStart().provider() + "'");
+        if (!integrations.offers(c, IntegrationKind.PAN_VERIFY)) errors.add(qp + "needs the PAN_VERIFY integration");
     }
 
     private void validateReasons(String p, ClientConfig c, List<String> errors) {
@@ -343,7 +363,7 @@ public class ConfigValidator implements InitializingBean {
         String field = expr.substring(dot + 1);
         if (source.equals("app")) return FormEngine.BINDABLE.contains(field);
         if (source.equals("calc")) return FormEngine.CALC_FIELDS.contains(field);
-        if (source.equals("ckyc")) return true;                         // CKYC record fields
+        if (source.equals("kyc")) return true;                          // identity details
         if (IntegrationKind.bySource(source) != null) return true;     // integration result fields
         return formKeys.contains(source);
     }

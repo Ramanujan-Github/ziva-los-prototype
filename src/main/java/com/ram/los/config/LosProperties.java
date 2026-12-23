@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import com.ram.los.enums.FieldType;
+import com.ram.los.enums.IdentitySource;
 import com.ram.los.enums.IntegrationKind;
 import com.ram.los.enums.Role;
 import com.ram.los.enums.RuleOp;
@@ -32,7 +33,8 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             List<IntegrationConfig> integrations,
             List<ReasonCategory> sendBackReasons,
             Integer trackSlaDays,
-            CkycConfig ckyc) {
+            CkycConfig ckyc,
+            QuickStartConfig quickStart) {
 
         /** Days a track may stay open before it is overdue (R3): its own, else the client default. */
         public Integer slaFor(String trackType) {
@@ -75,6 +77,12 @@ public record LosProperties(Map<String, ClientConfig> clients) {
 
     /** Lead entry from CKYC. Without it, a client's leads are entered by hand only. */
     public record CkycConfig(String provider) {}
+
+    /**
+     * Lead entry from PAN, mobile and loan amount. 'identitySources' are tried in this order,
+     * ending with MANUAL. 'provider' supplies DigiLocker and the Aadhaar QR reader.
+     */
+    public record QuickStartConfig(String provider, List<IdentitySource> identitySources) {}
 
     /** Someone who can approve loans, and up to how much. */
     public record ApproverConfig(String user, BigDecimal limit) {}

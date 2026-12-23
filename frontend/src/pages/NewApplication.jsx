@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { api, errMsg, fieldErrors } from "../api";
 import CkycFetch from "../components/CkycFetch";
+import QuickStart from "../components/QuickStart";
 
 const FIELDS = [
   ["applicantName", "Applicant name", "text"],
@@ -23,11 +24,20 @@ export default function NewApplication() {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState(null);      // null (not chosen), "CKYC" or "MANUAL"
   const [ckyc, setCkyc] = useState(null);
+  const [fullForm, setFullForm] = useState(false);
 
   if (session.role !== "SALES")
     return <p className="error">Only SALES can create applications. <Link to="/">Back</Link></p>;
 
   if (!config) return <p>Loading…</p>;
+
+  if (config.quickStart && !fullForm)
+    return (
+      <section>
+        <div className="bar"><h2>New application</h2></div>
+        <QuickStart onFullForm={() => setFullForm(true)} />
+      </section>
+    );
 
   const offersCkyc = Boolean(config.ckyc);
   const fetched = ckyc?.status === "FETCHED";

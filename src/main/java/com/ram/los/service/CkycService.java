@@ -148,6 +148,11 @@ public class CkycService {
         return view(repo.save(s));
     }
 
+    @Transactional(readOnly = true)
+    public CkycView get(Long id, CurrentUser user) {
+        return view(open(id, user, CkycStatus.values()));
+    }
+
     // ================= used when the lead is created =================
 
     /** The session a new lead came from, checked: it is this user's, unused, and not stale. */
@@ -185,7 +190,7 @@ public class CkycService {
     }
 
     /**
-     * What forms can use as ckyc.<name>. The verified* values exist only after a fetch, and lock
+     * What forms can use as kyc.<name> when the lead came straight from CKYC. The verified* values exist only after a fetch, and lock
      * their fields. PAN and mobile typed for the search carry over even when the fetch failed.
      */
     public Map<String, Object> prefillFor(Long applicationId) {
@@ -202,7 +207,7 @@ public class CkycService {
             out.put("verifiedPan", r.get("pan"));
             out.put("verifiedDob", r.get("dateOfBirth"));
             out.put("ckycNumber", s.getMaskedNumber());
-            out.put("consentAt", s.getConsentAt().format(WHEN));
+            out.put("fetchedAt", s.getConsentAt().format(WHEN));
         });
         return out;
     }

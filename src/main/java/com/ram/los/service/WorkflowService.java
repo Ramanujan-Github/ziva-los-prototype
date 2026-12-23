@@ -58,9 +58,24 @@ public class WorkflowService {
         CkycSession ckyc = req.ckycId() == null ? null : ckycService.forNewLead(req.ckycId(), user);
         String verifiedName = ckyc == null ? null : ckycService.fetchedName(ckyc);
 
+        Application saved = save(req, verifiedName != null ? verifiedName : req.applicantName().trim(),
+                cfg.ckyc() == null ? null : ckycService.auditNote(ckyc), cfg, user);
+        if (ckyc != null) ckycService.link(ckyc, saved.getId());
+        return saved;
+    }
+
+    /** Creates a lead whose details were already checked by the quick start. 'note' goes in the audit trail. */
+    @Transactional
+    public Application createVerified(CreateApplicationRequest req, String note, CurrentUser user) {
+        if (user.role() != Role.SALES)
+            throw new ForbiddenActionException("Only SALES can create applications");
+        return save(req, req.applicantName(), note, configFor(user.clientId()), user);
+    }
+
+    private Application save(CreateApplicationRequest req, String name, String note, ClientConfig cfg, CurrentUser user) {
         Application app = new Application();
         app.setClientId(user.clientId());
-        app.setApplicantName(verifiedName != null ? verifiedName : req.applicantName().trim());
+        app.setApplicantName(name);
         app.setEmploymentType(req.employmentType());
         app.setIncome(req.income());
         app.setExistingEmi(req.existingEmi());
@@ -74,8 +89,6 @@ public class WorkflowService {
         app.setStatus(AppStatus.ACTIVE);
 
         Application saved = appRepo.save(app);
-        if (ckyc != null) ckycService.link(ckyc, saved.getId());
-        String note = cfg.ckyc() == null ? null : ckycService.auditNote(ckyc);
         record(saved.getId(), null, first, HistoryAction.CREATE, note, user.actor());
         log.info("Application {} created for {} by {}", saved.getId(), user.clientId(), user.username());
         return saved;
