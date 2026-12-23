@@ -91,7 +91,7 @@ Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts
 
 **A walkthrough of the Nivara flow**
 
-1. **Sales** (`nivara.sales`): create a file → Lead form → Login fee (each payment method has its own fields; must be PAID) → Application form, uploading documents → Document collection blocks until every required document is in
+1. **Sales** (`nivara.sales`): create a file, fetching the customer's details from CKYC or entering them by hand → Lead form → Login fee (each payment method has its own fields; must be PAID) → Application form, uploading documents → Document collection blocks until every required document is in
 2. **Credit** (`nivara.credit`): verify documents → the verification tracks start (Technical, Legal, RCU; Credit verification too if a rule fires, with the reason shown)
 3. **Tracks**: each runs Request (credit) → Report (`nivara.ops`) → Approval (credit). The approved valuation replaces the declared property value, so LTV updates
 4. **CAM** (`nivara.credit`): calculated eligibility, technical/legal/RCU results, dedupe on PAN, mandatory checks, deviations, recommendation
@@ -106,6 +106,9 @@ Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts
 
 | To show | Use |
 |---|---|
+| CKYC fetch | any PAN, e.g. `ABCPK1234F`; the OTP is `123456` |
+| CKYC record not found / service down | PAN ending in `N` / `X`, e.g. `ABCPK1234N` |
+| Mobile not registered with CKYC | a mobile ending in `0000` |
 | PAN in someone else's name | a PAN ending in `Z`, e.g. `ABCDE1234Z` |
 | Invalid PAN | a PAN starting with `INVLD`, e.g. `INVLD1234K` |
 | Low bureau score (triggers credit verification) | digits 0300–0900 are the score, e.g. `RISKY0600K` → 600 |
@@ -180,6 +183,8 @@ Invalid clients.yml:
  - [acme] gate-stage 'DISBURSE' is not a stage
 ```
 
+**Optional: lead entry from CKYC.** Add `ckyc: { provider: mock }` to the block. Without it, leads are entered by hand only. A form field can use the record with `prefill: ckyc.<name>` (editable) or `lockedFrom: ckyc.verifiedPan` (read-only when fetched).
+
 **What needs code:** a new kind of rule field (only `cibilScore`, `employmentType`, `loanAmount` and `income` are supported today, see `RuleEngine.SUPPORTED_FIELDS`) or a new kind of workflow behaviour.
 
 ---
@@ -194,7 +199,10 @@ All endpoints except login and docs need `Authorization: Bearer <token>`. Full i
 | GET | `/auth/me` | any | Current user |
 | GET | `/clients/me` | any | Your client's workflow config |
 | GET | `/applications` | any | Your client's applications |
-| POST | `/applications` | SALES | Create an application |
+| POST | `/ckyc/search` | SALES | Look a customer up in CKYC by PAN or CKYC number (masked result) |
+| POST | `/ckyc/{id}/otp` | SALES | Send the consent OTP to the customer |
+| POST | `/ckyc/{id}/download` | SALES | Fetch the record with the OTP |
+| POST | `/applications` | SALES | Create an application (`ckycId` links a CKYC fetch) |
 | GET | `/applications/{id}` | any | Application detail |
 | GET | `/applications/{id}/credit` | any | EMI, FOIR, LTV, eligibility |
 | POST | `/applications/{id}/move` | stage owner | Move to the next stage |

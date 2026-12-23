@@ -12,6 +12,7 @@ import com.ram.los.config.LosProperties.StageConfig;
 import com.ram.los.config.LosProperties.TrackFlowDef;
 import com.ram.los.dto.CreateApplicationRequest;
 import com.ram.los.entity.Application;
+import com.ram.los.entity.CkycSession;
 import com.ram.los.entity.StageHistory;
 import com.ram.los.entity.Track;
 import com.ram.los.enums.AppStatus;
@@ -43,6 +44,7 @@ public class WorkflowService {
     private final DocumentService documentService;
     private final FormService formService;
     private final IntegrationService integrationService;
+    private final CkycService ckycService;
 
     // ================= commands =================
 
@@ -52,9 +54,13 @@ public class WorkflowService {
             throw new ForbiddenActionException("Only SALES can create applications");
         ClientConfig cfg = configFor(user.clientId());
 
+        // from CKYC: the name is the one in the fetched record, whatever the request says
+        CkycSession ckyc = req.ckycId() == null ? null : ckycService.forNewLead(req.ckycId(), user);
+        String verifiedName = ckyc == null ? null : ckycService.fetchedName(ckyc);
+
         Application app = new Application();
         app.setClientId(user.clientId());
-        app.setApplicantName(req.applicantName().trim());
+        app.setApplicantName(verifiedName != null ? verifiedName : req.applicantName().trim());
         app.setEmploymentType(req.employmentType());
         app.setIncome(req.income());
         app.setExistingEmi(req.existingEmi());
@@ -68,7 +74,9 @@ public class WorkflowService {
         app.setStatus(AppStatus.ACTIVE);
 
         Application saved = appRepo.save(app);
-        record(saved.getId(), null, first, HistoryAction.CREATE, null, user.actor());
+        if (ckyc != null) ckycService.link(ckyc, saved.getId());
+        String note = cfg.ckyc() == null ? null : ckycService.auditNote(ckyc);
+        record(saved.getId(), null, first, HistoryAction.CREATE, note, user.actor());
         log.info("Application {} created for {} by {}", saved.getId(), user.clientId(), user.username());
         return saved;
     }

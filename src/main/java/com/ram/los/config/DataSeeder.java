@@ -53,11 +53,11 @@ public class DataSeeder implements CommandLineRunner {
         CurrentUser varthSales = new CurrentUser("varth.sales", Role.SALES, "VARTH");
 
         wf.create(new CreateApplicationRequest("Ravi Kumar", EmploymentType.SALARIED,
-                bd("50000"), bd("5000"), bd("3000000"), bd("2000000"), 240, 720), nivaraSales);
+                bd("50000"), bd("5000"), bd("3000000"), bd("2000000"), 240, 720, null), nivaraSales);
         wf.create(new CreateApplicationRequest("Suresh Babu", EmploymentType.SELF_EMP,
-                bd("60000"), bd("8000"), bd("4000000"), bd("2500000"), 240, 600), nivaraSales);
+                bd("60000"), bd("8000"), bd("4000000"), bd("2500000"), 240, 600, null), nivaraSales);
         wf.create(new CreateApplicationRequest("Arun Raj", EmploymentType.SALARIED,
-                bd("40000"), bd("3000"), bd("900000"), bd("700000"), 60, 680), varthSales);
+                bd("40000"), bd("3000"), bd("900000"), bd("700000"), 60, 680, null), varthSales);
 
         log.info("Seeded 3 demo applications");
     }

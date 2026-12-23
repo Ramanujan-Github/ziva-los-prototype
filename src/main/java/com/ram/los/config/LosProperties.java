@@ -31,7 +31,8 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             List<ApproverConfig> approvers,
             List<IntegrationConfig> integrations,
             List<ReasonCategory> sendBackReasons,
-            Integer trackSlaDays) {
+            Integer trackSlaDays,
+            CkycConfig ckyc) {
 
         /** Days a track may stay open before it is overdue (R3): its own, else the client default. */
         public Integer slaFor(String trackType) {
@@ -71,6 +72,9 @@ public record LosProperties(Map<String, ClientConfig> clients) {
      * into categories for the report, and suggest a category while typing.
      */
     public record ReasonCategory(String code, String label, List<String> keywords) {}
+
+    /** Lead entry from CKYC. Without it, a client's leads are entered by hand only. */
+    public record CkycConfig(String provider) {}
 
     /** Someone who can approve loans, and up to how much. */
     public record ApproverConfig(String user, BigDecimal limit) {}
@@ -143,5 +147,13 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             String bind,               // writes back to an application field (enter once)
             String prefill,            // app.<field> or <formKey>.<fieldKey>
             Condition showIf,
-            Boolean readonly) {}
+            Boolean readonly,
+            String lockedFrom) {       // like prefill, but read-only whenever the source has a value
+
+        /** This field as read-only, always showing 'source'. */
+        public FieldDef locked(String source) {
+            return new FieldDef(key, label, type, required, options, min, max, pattern, requiredValue,
+                    example, "Verified, can't be edited", bind, source, showIf, true, lockedFrom);
+        }
+    }
 }

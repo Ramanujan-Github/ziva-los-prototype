@@ -55,6 +55,7 @@ public class FormService {
     private final FormEngine engine;
     private final CreditCalc creditCalc;
     private final IntegrationService integrations;
+    private final CkycService ckyc;
 
     /** Dedupe: other applications whose lead form has the same PAN. */
     private static final String DEDUPE_FORM = "lead";
@@ -100,10 +101,11 @@ public class FormService {
         String blocked = makerCheckerBlock(cfg, stage, before, user);
         if (blocked != null) throw new ForbiddenActionException(blocked);
 
-        FormDef def = cfg.forms().get(formKey);
+        Map<String, Map<String, Object>> sources = sources(app, cfg, before);
+        FormDef def = engine.withLocks(cfg.forms().get(formKey), app, sources);
         Map<String, Object> clean = engine.sanitize(def, data);
         // read-only values (calculations, earlier results) always come from the server
-        engine.refreshReadonly(def, clean, app, sources(app, cfg, before));
+        engine.refreshReadonly(def, clean, app, sources);
 
         if (submit) {
             Map<String, String> errors = engine.validate(def, clean, app);
@@ -151,7 +153,7 @@ public class FormService {
 
     private FormView view(Application app, ClientConfig cfg, StageConfig stage, Map<String, FormSubmission> saved,
                           Map<String, Map<String, Object>> sources, boolean isCurrent, CurrentUser user) {
-        FormDef def = cfg.forms().get(stage.form());
+        FormDef def = engine.withLocks(cfg.forms().get(stage.form()), app, sources);
         FormSubmission sub = saved.get(stage.form());
         Map<String, Object> data = sub == null ? new LinkedHashMap<>() : engine.read(sub.getData());
         if (sub != null && sub.getStatus() == FormStatus.SUBMITTED)
@@ -229,7 +231,7 @@ public class FormService {
 
     /**
      * What a form can pre-fill from: stage forms (by key), track step forms (by form key),
-     * integration results (pan, bureau, pennyDrop, aa) and "calc": the credit calculation
+     * integration results (pan, bureau, pennyDrop, aa), "ckyc" and "calc": the credit calculation
      * and dedupe results for this application.
      */
     private Map<String, Map<String, Object>> sources(Application app, ClientConfig cfg,
@@ -247,6 +249,9 @@ public class FormService {
 
         // latest passed integration results: bureau.score, aa.avgMonthlyCredit, ...
         integrations.latestResults(app.getId()).forEach((kind, response) -> out.put(kind.source(), response));
+
+        // where the lead's details came from, and the CKYC record if one was fetched
+        if (cfg.ckyc() != null) out.put("ckyc", ckyc.prefillFor(app.getId()));
 
         Map<String, Object> calc = calc(app, cfg, out.get(DEDUPE_FORM));
         out.put("calc", calc);

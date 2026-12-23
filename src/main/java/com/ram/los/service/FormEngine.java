@@ -215,6 +215,16 @@ public class FormEngine {
     }
 
 
+    /** The form with every field whose lockedFrom source has a value turned read-only. */
+    public FormDef withLocks(FormDef def, Application app, Map<String, Map<String, Object>> sources) {
+        List<SectionDef> sections = def.sections().stream().map(s -> new SectionDef(
+                s.key(), s.title(), s.repeat(), s.minItems(), s.maxItems(), s.showIf(),
+                s.fields().stream().map(f -> f.lockedFrom() != null
+                        && resolvePrefill(f.lockedFrom(), app, sources) != null ? f.locked(f.lockedFrom()) : f)
+                        .toList())).toList();
+        return new FormDef(def.title(), sections);
+    }
+
     private Object resolvePrefill(String expr, Application app, Map<String, Map<String, Object>> sources) {
         int dot = expr.indexOf('.');
         String source = expr.substring(0, dot);

@@ -37,6 +37,9 @@ export const api = {
 
   list: () => data(http.get("/applications")),
   get: (id) => data(http.get(`/applications/${id}`)),
+  ckycSearch: (body) => data(http.post("/ckyc/search", body)),
+  ckycOtp: (id, consent) => data(http.post(`/ckyc/${id}/otp`, { consent })),
+  ckycDownload: (id, otp) => data(http.post(`/ckyc/${id}/download`, { otp })),
   create: (body) => data(http.post("/applications", body)),
   move: (id) => data(http.post(`/applications/${id}/move`)),
   sendBack: (id, toStage, reason, category) =>

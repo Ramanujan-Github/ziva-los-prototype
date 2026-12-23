@@ -147,3 +147,17 @@ select.suggested { border-color: #2b59c3; color: #2b59c3; }
 .tab .count { margin-left: 6px; font-size: 12px; opacity: 0.8; }
 .tab .count.bad { color: #dc2626; font-weight: 700; opacity: 1; }
 .tab.active .count.bad { color: #fff; }
+/* lead entry from CKYC */
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 700px) { .choices { grid-template-columns: 1fr; } }
+.choice { background: #fff; color: #1d2433; border: 1px solid #d1d5db; border-radius: 8px; padding: 14px 16px; text-align: left; }
+.choice:hover, .choice:focus-visible { border-color: #2b59c3; background: #f0f5ff; }
+.choice b, .choice span { display: block; }
+.choice span { margin-top: 4px; font-size: 13px; color: #6b7280; }
+.form h3.wide { grid-column: 1 / -1; margin: 0; }
+.form input:disabled { background: #f6f7f9; color: #1d2433; }
+.ckyc { max-width: 720px; }
+.ckyc .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.ckyc .pair { display: contents; }
+.ckyc .otp { max-width: 200px; }
+.ckyc .error { margin: 12px 0 0; }

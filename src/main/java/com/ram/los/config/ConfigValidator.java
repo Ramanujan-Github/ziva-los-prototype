@@ -26,6 +26,7 @@ import com.ram.los.config.LosProperties.TrackStepDef;
 import com.ram.los.enums.FieldType;
 import com.ram.los.enums.IntegrationKind;
 import com.ram.los.enums.RuleOp;
+import com.ram.los.service.CkycService;
 import com.ram.los.service.FormEngine;
 import com.ram.los.service.IntegrationService;
 import com.ram.los.service.RuleEngine;
@@ -40,6 +41,7 @@ public class ConfigValidator implements InitializingBean {
 
     private final LosProperties props;
     private final IntegrationService integrations;
+    private final CkycService ckyc;
 
     @Override
     public void afterPropertiesSet() {
@@ -111,6 +113,8 @@ public class ConfigValidator implements InitializingBean {
         validateApprovals(p, c, errors);
         validateIntegrations(p, c, errors);
         validateReasons(p, c, errors);
+        if (c.ckyc() != null && !ckyc.hasProvider(c.ckyc().provider()))
+            errors.add(p + "ckyc: no provider called '" + c.ckyc().provider() + "'");
 
         // R3: time limits
         if (c.trackSlaDays() != null && c.trackSlaDays() <= 0) errors.add(p + "track-sla-days must be positive");
@@ -321,6 +325,8 @@ public class ConfigValidator implements InitializingBean {
                     }
                     if (f.prefill() != null && !validPrefill(f.prefill(), forms.keySet()))
                         errors.add(fp + "field " + f.key() + ": bad prefill '" + f.prefill() + "'");
+                    if (f.lockedFrom() != null && (repeat || !validPrefill(f.lockedFrom(), forms.keySet())))
+                        errors.add(fp + "field " + f.key() + ": bad lockedFrom '" + f.lockedFrom() + "'");
                     if (f.pattern() != null) {
                         try { Pattern.compile(f.pattern()); }
                         catch (PatternSyntaxException e) { errors.add(fp + "field " + f.key() + ": invalid pattern"); }
@@ -337,6 +343,7 @@ public class ConfigValidator implements InitializingBean {
         String field = expr.substring(dot + 1);
         if (source.equals("app")) return FormEngine.BINDABLE.contains(field);
         if (source.equals("calc")) return FormEngine.CALC_FIELDS.contains(field);
+        if (source.equals("ckyc")) return true;                         // CKYC record fields
         if (IntegrationKind.bySource(source) != null) return true;     // integration result fields
         return formKeys.contains(source);
     }
