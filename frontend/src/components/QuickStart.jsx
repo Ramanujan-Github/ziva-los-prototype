@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, errMsg, fieldErrors, inr, label } from "../api";
 
@@ -266,6 +266,42 @@ function Finances({ intake, onDone, onNext }) {
 
 // ================= 4. review =================
 
+const RESULT = {
+  LIKELY: ["Likely eligible", "likely"],
+  NEEDS_REVIEW: ["Needs review", "review"],
+  NOT_ELIGIBLE: ["Not eligible on these figures", "not"],
+};
+
+/** Rechecks a moment after the figures stop changing. */
+function Eligibility({ intakeId, figures }) {
+  const [view, setView] = useState(null);
+  const ready = Object.values(figures).every((v) => v !== null);
+  const key = JSON.stringify(figures);
+
+  useEffect(() => {
+    if (!ready) return undefined;
+    let live = true;
+    const timer = setTimeout(async () => {
+      const result = await api.intakeEligibility(intakeId, JSON.parse(key)).catch(() => null);
+      if (live) setView({ key, result });
+    }, 400);
+    return () => { live = false; clearTimeout(timer); };
+  }, [intakeId, key, ready]);
+
+  const result = ready && view?.key === key ? view.result : null;
+  if (ready && view?.key === key && !result) return <p className="wide muted small eligibility">Eligibility could not be checked with these figures.</p>;
+  if (!result)
+    return <p className="wide muted small eligibility">{ready ? "Checking eligibility…" : "Fill in the figures to see an early eligibility result."}</p>;
+  const [text, tone] = RESULT[result.result];
+  return (
+    <div className={`wide eligibility ${tone}`} role="status">
+      <b>{text}</b>
+      {result.reasons.length > 0 && <ul>{result.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+      <small>An early indication from the figures above. Credit makes the decision.</small>
+    </div>
+  );
+}
+
 const Source = ({ text }) => <span className="badge">{text}</span>;
 
 function Review({ intake, onCreated }) {
@@ -350,6 +386,11 @@ function Review({ intake, onCreated }) {
         {field("propertyValue", "Property / asset value (₹)")}
         {field("loanAmount", `Loan amount (₹)`)}
         {field("tenureMonths", "Tenure (months)")}
+        <Eligibility intakeId={intake.id} figures={{
+          employmentType: f.employmentType, income: num(f.income), existingEmi: num(f.existingEmi),
+          propertyValue: num(f.propertyValue), loanAmount: num(f.loanAmount),
+          tenureMonths: num(f.tenureMonths), cibilScore: num(f.cibilScore),
+        }} />
         <Err text={err} />
         <div className="actions"><button type="submit" disabled={busy || addressIsCurrent === null}>{busy ? "Creating…" : "Create application"}</button></div>
       </form>

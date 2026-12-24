@@ -40,6 +40,8 @@ export const api = {
   ckycSearch: (body) => data(http.post("/ckyc/search", body)),
   ckycOtp: (id, consent) => data(http.post(`/ckyc/${id}/otp`, { consent })),
   ckycDownload: (id, otp) => data(http.post(`/ckyc/${id}/download`, { otp })),
+  next: (id) => data(http.get(`/applications/${id}/next`)),
+
   // quick start
   intakeStart: (body) => data(http.post("/intake", body)),
   intakeCkycOtp: (id) => data(http.post(`/intake/${id}/ckyc/otp`, { consent: true })),
@@ -51,6 +53,7 @@ export const api = {
   intakeSkip: (id, source) => data(http.post(`/intake/${id}/skip`, { source })),
   intakeCredit: (id) => data(http.post(`/intake/${id}/credit-report`, { consent: true })),
   intakeBank: (id) => data(http.post(`/intake/${id}/bank-statements`, { consent: true })),
+  intakeEligibility: (id, body) => data(http.post(`/intake/${id}/eligibility`, body)),
   intakeCreate: (id, body) => data(http.post(`/intake/${id}/application`, body)),
 
   create: (body) => data(http.post("/applications", body)),

@@ -3,6 +3,7 @@ package com.ram.los.controller;
 import com.ram.los.dto.FormView;
 import com.ram.los.dto.SaveFormRequest;
 import com.ram.los.security.CurrentUser;
+import com.ram.los.service.AutopilotService;
 import com.ram.los.service.FormService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,6 +17,7 @@ import java.util.List;
 public class FormController {
 
     private final FormService forms;
+    private final AutopilotService autopilot;
 
     @GetMapping("/applications/{id}/forms")
     public List<FormView> list(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
@@ -25,6 +27,9 @@ public class FormController {
     @PutMapping("/applications/{id}/forms/{key}")
     public FormView save(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                          @PathVariable String key, @RequestBody SaveFormRequest req) {
-        return forms.save(id, key, req.data(), req.submit(), CurrentUser.from(jwt));
+        CurrentUser user = CurrentUser.from(jwt);
+        FormView saved = forms.save(id, key, req.data(), req.submit(), user);
+        if (req.submit()) autopilot.run(id, user);
+        return saved;
     }
 }

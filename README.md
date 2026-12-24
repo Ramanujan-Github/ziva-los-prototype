@@ -189,6 +189,8 @@ Invalid clients.yml:
 
 **Optional: quick start.** Add `quick-start: { provider: mock, identity-sources: [CKYC, DIGILOCKER, AADHAAR_QR, MANUAL] }`. Sales types a PAN, mobile and loan amount; identity comes from the first source that works, income and credit from the bank statements and credit report. The order is the client's choice, but it must end with `MANUAL`.
 
+**Optional: autopilot.** Put `auto-move: true` on a stage and the file leaves it as soon as its form, checks and documents are complete; `auto-run: true` on an integration runs it when the form is submitted. Approval and the last two stages can't be automatic, and neither can checks that need the customer's consent: the app refuses to start with such a config. After a send-back, each form must be submitted again before the autopilot trusts it. `LOS_AUTOPILOT_ENABLED=false` turns it off everywhere.
+
 **What needs code:** a new kind of rule field (only `cibilScore`, `employmentType`, `loanAmount` and `income` are supported today, see `RuleEngine.SUPPORTED_FIELDS`) or a new kind of workflow behaviour.
 
 ---
@@ -203,6 +205,7 @@ All endpoints except login and docs need `Authorization: Bearer <token>`. Full i
 | GET | `/auth/me` | any | Current user |
 | GET | `/clients/me` | any | Your client's workflow config |
 | GET | `/applications` | any | Your client's applications |
+| GET | `/applications/{id}/next` | any | What the file is waiting for |
 | POST | `/intake` | SALES | Quick start from PAN, mobile and loan amount; `/intake/{id}/...` runs each step |
 | POST | `/ckyc/search` | SALES | Look a customer up in CKYC by PAN or CKYC number (masked result) |
 | POST | `/ckyc/{id}/otp` | SALES | Send the consent OTP to the customer |

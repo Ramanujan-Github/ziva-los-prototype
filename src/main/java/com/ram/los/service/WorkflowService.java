@@ -1,6 +1,7 @@
 package com.ram.los.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -96,6 +97,12 @@ public class WorkflowService {
 
     @Transactional
     public Application move(Long id, CurrentUser user) {
+        return move(id, null, user);
+    }
+
+    /** 'note' goes in the audit trail. */
+    @Transactional
+    public Application move(Long id, String note, CurrentUser user) {
         Application app = getApplication(id, user);
         ClientConfig cfg = configFor(app.getClientId());
         List<StageConfig> stages = cfg.stages();
@@ -118,7 +125,7 @@ public class WorkflowService {
         if (idx + 1 == stages.size() - 1) app.setStatus(AppStatus.COMPLETED);
         appRepo.save(app);
 
-        record(id, from, next, HistoryAction.MOVE, null, user.actor());
+        record(id, from, next, HistoryAction.MOVE, note, user.actor());
         log.info("Application {} moved {} -> {} by {}", id, from, next, user.username());
         return app;
     }
@@ -192,6 +199,28 @@ public class WorkflowService {
     public List<StageHistory> getHistory(Long appId, CurrentUser user) {
         getApplication(appId, user);
         return historyRepo.findByApplicationIdOrderByActedAtAsc(appId);
+    }
+
+    /** Everything that stops the file leaving its current stage. Empty if it can move. */
+    public List<String> blockers(Application app) {
+        ClientConfig cfg = configFor(app.getClientId());
+        int idx = indexOf(cfg.stages(), app.getCurrentStage());
+        if (idx == cfg.stages().size() - 1) return List.of();
+        String stage = app.getCurrentStage();
+        List<String> out = new ArrayList<>();
+        collect(out, () -> formService.checkBeforeLeaving(app, stage));
+        collect(out, () -> integrationService.checkBeforeLeaving(app, stage));
+        collect(out, () -> documentService.checkBeforeLeaving(app, stage));
+        if (cfg.stages().get(idx + 1).name().equals(cfg.gateStage())) collect(out, () -> checkTracksCleared(app.getId()));
+        return out;
+    }
+
+    private static void collect(List<String> out, Runnable check) {
+        try {
+            check.run();
+        } catch (WorkflowException e) {
+            out.add(e.getMessage());
+        }
     }
 
     public ClientConfig configFor(String clientId) {

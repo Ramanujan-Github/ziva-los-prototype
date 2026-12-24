@@ -67,7 +67,8 @@ public record LosProperties(Map<String, ClientConfig> clients) {
      * (maker-checker), and values that changed since it was submitted are shown.
      * 'limitField' is a money field of this stage's form that must be within the user's approval limit.
      */
-    public record StageConfig(String name, Role role, String form, String reviews, String limitField) {}
+    public record StageConfig(String name, Role role, String form, String reviews, String limitField,
+                              Boolean autoMove) {}      // leaves the stage by itself once it is complete
 
     /**
      * A send-back reason category (R7). 'keywords' let old free-text remarks be sorted
@@ -93,7 +94,8 @@ public record LosProperties(Map<String, ClientConfig> clients) {
      * e.g. "mock" now, a real vendor later.
      */
     public record IntegrationConfig(IntegrationKind kind, String provider, String fromStage, Role role,
-                                    String requiredBy) {}
+                                    String requiredBy,
+                                    Boolean autoRun) {}  // run by the autopilot once the form is submitted
 
     public record RuleConfig(String field, RuleOp op, String value, String track) {}
 

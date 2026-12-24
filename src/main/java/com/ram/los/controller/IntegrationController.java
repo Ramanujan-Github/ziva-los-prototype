@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ram.los.dto.IntegrationView;
 import com.ram.los.enums.IntegrationKind;
 import com.ram.los.security.CurrentUser;
+import com.ram.los.service.AutopilotService;
 import com.ram.los.service.IntegrationService;
 
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 public class IntegrationController {
 
     private final IntegrationService integrations;
+    private final AutopilotService autopilot;
 
     @GetMapping
     public List<IntegrationView> list(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
@@ -33,6 +35,9 @@ public class IntegrationController {
     @PostMapping("/{kind}")
     public IntegrationView run(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                                @PathVariable IntegrationKind kind) {
-        return integrations.run(id, kind, CurrentUser.from(jwt));
+        CurrentUser user = CurrentUser.from(jwt);
+        IntegrationView result = integrations.run(id, kind, user);
+        autopilot.run(id, user);
+        return result;
     }
 }

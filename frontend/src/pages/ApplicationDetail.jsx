@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { api, errMsg, fmtDateTime, inr, label, openDocument, pct } from "../api";
@@ -38,6 +38,7 @@ export default function ApplicationDetail() {
   const [forms, setForms] = useState([]);
   const [integrations, setIntegrations] = useState([]);
   const [credit, setCredit] = useState(null);
+  const [nextStep, setNextStep] = useState(null);
   const [err, setErr] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,13 +51,14 @@ export default function ApplicationDetail() {
 
   const load = useCallback(async () => {
     try {
-      const [a, t, h, d, f, i] = await Promise.all([
+      const [a, t, h, d, f, i, n] = await Promise.all([
         api.get(id),
         api.tracks(id),
         api.history(id),
         api.documents(id),
         api.forms(id),
         api.integrations(id),
+        api.next(id),
       ]);
       setApp(a);
       setTracks(t);
@@ -64,6 +66,7 @@ export default function ApplicationDetail() {
       setDocs(d);
       setForms(f);
       setIntegrations(i);
+      setNextStep(n);
       setCredit(canSeeCredit ? await api.credit(id).catch(() => null) : null);
     } catch (e) {
       if (e?.response?.status === 404) setNotFound(true);
@@ -74,6 +77,14 @@ export default function ApplicationDetail() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // when the file reaches another stage, show the top of the page, where the news is
+  const shownStage = useRef(null);
+  const currentStage = app?.currentStage;
+  useEffect(() => {
+    if (shownStage.current && currentStage && shownStage.current !== currentStage) window.scrollTo({ top: 0 });
+    shownStage.current = currentStage;
+  }, [currentStage]);
 
   const act = async (fn) => {
     setBusy(true);
@@ -118,6 +129,10 @@ export default function ApplicationDetail() {
   const docsMissing = docs ? docs.required - docs.uploaded : 0;
   const docsUnverified = docs ? docs.required - docs.verified : 0;
   const openForm = forms.find((f) => f.editable);
+
+  // the autopilot's moves since anyone last did something
+  const lastPerson = history.findLastIndex((h) => !h.actedBy?.startsWith("autopilot"));
+  const autoMoves = history.slice(lastPerson + 1).filter((h) => h.action === "MOVE");
   const reasonCategories = config.sendBackReasons ?? [];
   const suggested = suggestCategory(reason, reasonCategories);
   const chosenCategory = category || suggested;
@@ -146,6 +161,21 @@ export default function ApplicationDetail() {
       </div>
 
       {err && <p className="error">{err}</p>}
+
+      {active && nextStep && (
+        <div className="card next" role="status">
+          {autoMoves.length > 0 && (
+            <p className="ok">
+              Moved on automatically: {[autoMoves[0].fromStage, ...autoMoves.map((h) => h.toStage)].map(label).join(" → ")}
+            </p>
+          )}
+          <p>
+            <b>Waiting for {nextStep.waitingOn}</b>
+            {nextStep.automatic ? " · moves on by itself when this is done" : " · a person decides this stage"}
+          </p>
+          {nextStep.blockers.length > 0 && <ul>{nextStep.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+        </div>
+      )}
 
       <div className={`grid ${canSeeCredit ? "" : "two"}`}>
         {/* Applicant */}

@@ -155,4 +155,26 @@ class IntakeIntegrationTest extends ApiTestSupport {
         completeOpenForm(app, "NIVARA", "SALES", Map.of("pan", "QSTPE1234F"));
         assertEquals("QSTPE1234F", lead(app).get("pan"));
     }
+
+    @Test
+    void earlyEligibility_usesTheClientsRules_andShowsNoCreditFigures() throws Exception {
+        int id = startId("QSTPG1234F", "9876543210");
+        step(id, "ckyc/otp", YES);
+        step(id, "ckyc/fetch", OTP);
+        Map<String, Object> good = Map.of("employmentType", "SALARIED", "income", 100000, "existingEmi", 0,
+                "propertyValue", 3000000, "loanAmount", 2000000, "tenureMonths", 240, "cibilScore", 750);
+        step(id, "eligibility", good).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value("LIKELY")).andExpect(jsonPath("$.foir").doesNotExist());
+
+        Map<String, Object> weak = new HashMap<>(good);
+        weak.put("cibilScore", 600);
+        weak.put("loanAmount", 2900000);
+        step(id, "eligibility", weak).andExpect(jsonPath("$.result").value("NEEDS_REVIEW"))
+                .andExpect(jsonPath("$.reasons", hasItem(containsString("below 650"))))
+                .andExpect(jsonPath("$.reasons", hasItem(containsString("property's value"))));
+
+        Map<String, Object> no = new HashMap<>(good);
+        no.put("existingEmi", 60000);
+        step(id, "eligibility", no).andExpect(jsonPath("$.result").value("NOT_ELIGIBLE"));
+    }
 }

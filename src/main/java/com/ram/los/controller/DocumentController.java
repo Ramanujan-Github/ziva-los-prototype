@@ -4,6 +4,7 @@ import com.ram.los.dto.DocumentChecklist;
 import com.ram.los.dto.DocumentItem;
 import com.ram.los.dto.ReasonRequest;
 import com.ram.los.security.CurrentUser;
+import com.ram.los.service.AutopilotService;
 import com.ram.los.service.DocumentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 public class DocumentController {
 
     private final DocumentService documents;
+    private final AutopilotService autopilot;
 
     @GetMapping("/applications/{id}/documents")
     public DocumentChecklist checklist(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
@@ -33,7 +35,10 @@ public class DocumentController {
     @PostMapping(value = "/applications/{id}/documents/{type}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public DocumentItem upload(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                                @PathVariable String type, @RequestParam("file") MultipartFile file) {
-        return documents.upload(id, type, file, CurrentUser.from(jwt));
+        CurrentUser user = CurrentUser.from(jwt);
+        DocumentItem item = documents.upload(id, type, file, user);
+        autopilot.run(id, user);
+        return item;
     }
 
     @GetMapping("/documents/{docId}/file")
@@ -49,7 +54,10 @@ public class DocumentController {
 
     @PostMapping("/documents/{docId}/verify")
     public DocumentItem verify(@AuthenticationPrincipal Jwt jwt, @PathVariable Long docId) {
-        return documents.verify(docId, CurrentUser.from(jwt));
+        CurrentUser user = CurrentUser.from(jwt);
+        DocumentItem item = documents.verify(docId, user);
+        autopilot.run(documents.applicationOf(docId, user), user);
+        return item;
     }
 
     @PostMapping("/documents/{docId}/reject")

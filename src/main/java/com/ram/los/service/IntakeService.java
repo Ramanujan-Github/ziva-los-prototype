@@ -15,10 +15,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ram.los.ckyc.CkycRecord;
 import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
+import com.ram.los.config.LosProperties.RuleConfig;
 import com.ram.los.dto.CkycSearchRequest;
 import com.ram.los.dto.CkycView;
 import com.ram.los.dto.CreateApplicationRequest;
+import com.ram.los.dto.CreditSummary;
+import com.ram.los.dto.EligibilityView;
+import com.ram.los.dto.EligibilityView.Result;
 import com.ram.los.dto.IntakeCreateRequest;
+import com.ram.los.dto.IntakeEligibilityRequest;
 import com.ram.los.dto.IntakeManualRequest;
 import com.ram.los.dto.IntakeQrRequest;
 import com.ram.los.dto.IntakeStartRequest;
@@ -69,12 +74,15 @@ public class IntakeService {
     private final CkycService ckyc;
     private final IntegrationService integrations;
     private final WorkflowService workflow;
+    private final CreditCalc creditCalc;
+    private final RuleEngine rules;
     private final Map<String, DigiLockerProvider> digilockers = new HashMap<>();
     private final Map<String, AadhaarQrReader> qrReaders = new HashMap<>();
 
     public IntakeService(LeadIntakeRepository repo, FormSubmissionRepository formRepo, LosProperties props,
                          FormEngine engine, CkycService ckyc, IntegrationService integrations,
-                         WorkflowService workflow, List<DigiLockerProvider> digilockers,
+                         WorkflowService workflow, CreditCalc creditCalc, RuleEngine rules,
+                         List<DigiLockerProvider> digilockers,
                          List<AadhaarQrReader> qrReaders) {
         this.repo = repo;
         this.formRepo = formRepo;
@@ -83,6 +91,8 @@ public class IntakeService {
         this.ckyc = ckyc;
         this.integrations = integrations;
         this.workflow = workflow;
+        this.creditCalc = creditCalc;
+        this.rules = rules;
         digilockers.forEach(p -> this.digilockers.put(p.provider(), p));
         qrReaders.forEach(p -> this.qrReaders.put(p.provider(), p));
     }
@@ -250,6 +260,53 @@ public class IntakeService {
         if (in.getBankResult() == null)
             in.setBankResult(write(integrations.check(config(user), IntegrationKind.ACCOUNT_AGGREGATOR, context(in))));
         return view(repo.save(in), null, user);
+    }
+
+    // ================= early eligibility =================
+
+    /** The client's own FOIR, LTV and rules, applied before the lead exists. Credit still decides. */
+    @Transactional(readOnly = true)
+    public EligibilityView eligibility(Long id, IntakeEligibilityRequest req, CurrentUser user) {
+        LeadIntake in = identifiedIntake(id, user);
+        ClientConfig cfg = config(user);
+        Application draft = new Application();
+        draft.setEmploymentType(req.employmentType());
+        draft.setIncome(req.income());
+        draft.setExistingEmi(req.existingEmi());
+        draft.setPropertyValue(req.propertyValue());
+        draft.setLoanAmount(req.loanAmount());
+        draft.setTenureMonths(req.tenureMonths());
+        draft.setCibilScore(req.cibilScore());
+
+        CreditSummary credit = creditCalc.summarize(draft, cfg);
+        if (credit.maxByFoir().signum() <= 0)
+            return new EligibilityView(Result.NOT_ELIGIBLE,
+                    List.of("Existing EMIs already use up the income allowed for repayments"));
+
+        List<String> reasons = new ArrayList<>();
+        if (!credit.withinFoir()) reasons.add("EMIs would take too much of the monthly income. Try a smaller loan or a longer tenure");
+        if (!credit.withinLtv()) reasons.add("The loan is too large for this property's value");
+        if (cfg.rules() != null)
+            for (RuleConfig r : cfg.rules())
+                if (rules.matches(draft, r.field(), r.op(), r.value())) reasons.add(inWords(r) + ", so an extra check is needed");
+        if (!check(in.getPanResult()).passed()) reasons.add("The PAN is in a different name");
+        if (in.getIdentitySource() == IdentitySource.MANUAL) reasons.add("Identity details were typed by hand");
+        return new EligibilityView(reasons.isEmpty() ? Result.LIKELY : Result.NEEDS_REVIEW, reasons);
+    }
+
+    private static String inWords(RuleConfig r) {
+        String field = switch (r.field()) {
+            case "cibilScore" -> "CIBIL score";
+            case "loanAmount" -> "Loan amount";
+            case "income" -> "Income";
+            default -> "Employment type";
+        };
+        String value = r.value().equals("SELF_EMP") ? "self-employed" : r.value().toLowerCase();
+        return field + switch (r.op()) {
+            case LT -> " is below ";
+            case GT -> " is above ";
+            case EQ -> " is ";
+        } + value;
     }
 
     // ================= create the lead =================

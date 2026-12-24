@@ -133,6 +133,12 @@ public class DocumentService {
         return DocumentItem.of(req, doc);
     }
 
+    /** The application a document belongs to. */
+    @Transactional(readOnly = true)
+    public Long applicationOf(Long docId, CurrentUser user) {
+        return findDoc(docId, user).getApplicationId();
+    }
+
     @Transactional
     public DocumentItem verify(Long docId, CurrentUser user) {
         ApplicationDocument doc = findDoc(docId, user);

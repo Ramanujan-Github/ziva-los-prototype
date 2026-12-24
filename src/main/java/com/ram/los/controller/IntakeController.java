@@ -13,7 +13,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ram.los.dto.ApplicationResponse;
 import com.ram.los.dto.CkycDownloadRequest;
 import com.ram.los.dto.CkycOtpRequest;
+import com.ram.los.dto.EligibilityView;
 import com.ram.los.dto.IntakeCreateRequest;
+import com.ram.los.dto.IntakeEligibilityRequest;
 import com.ram.los.dto.IntakeManualRequest;
 import com.ram.los.dto.IntakeQrRequest;
 import com.ram.los.dto.IntakeSkipRequest;
@@ -87,6 +89,13 @@ public class IntakeController {
     @PostMapping("/{id}/bank-statements")
     public IntakeView bankStatements(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id, @RequestBody CkycOtpRequest req) {
         return intake.bankStatements(id, req.consent(), CurrentUser.from(jwt));
+    }
+
+    /** An early indication from the figures on the review screen. Nothing is saved. */
+    @PostMapping("/{id}/eligibility")
+    public EligibilityView eligibility(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+                                       @Valid @RequestBody IntakeEligibilityRequest req) {
+        return intake.eligibility(id, req, CurrentUser.from(jwt));
     }
 
     @PostMapping("/{id}/application")

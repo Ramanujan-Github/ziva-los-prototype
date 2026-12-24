@@ -17,12 +17,14 @@ import com.ram.los.dto.ApplicationResponse;
 import com.ram.los.dto.CreateApplicationRequest;
 import com.ram.los.dto.CreditSummary;
 import com.ram.los.dto.HistoryResponse;
+import com.ram.los.dto.NextStepView;
 import com.ram.los.dto.QueueItem;
 import com.ram.los.dto.ReasonRequest;
 import com.ram.los.dto.TrackResponse;
 import com.ram.los.entity.Application;
 import com.ram.los.exception.ForbiddenActionException;
 import com.ram.los.security.CurrentUser;
+import com.ram.los.service.AutopilotService;
 import com.ram.los.service.CreditCalc;
 import com.ram.los.service.QueueService;
 import com.ram.los.service.TrackService;
@@ -36,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 public class ApplicationController {
 
     private final WorkflowService workflow;
+    private final AutopilotService autopilot;
     private final CreditCalc creditCalc;
     private final TrackService trackService;
     private final QueueService queueService;
@@ -66,7 +69,10 @@ public class ApplicationController {
 
     @PostMapping("/applications/{id}/move")
     public ApplicationResponse move(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return ApplicationResponse.from(workflow.move(id, CurrentUser.from(jwt)));
+        CurrentUser user = CurrentUser.from(jwt);
+        workflow.move(id, user);
+        autopilot.run(id, user);
+        return ApplicationResponse.from(workflow.getApplication(id, user));
     }
 
     @PostMapping("/applications/{id}/send-back")
@@ -80,6 +86,12 @@ public class ApplicationController {
     public ApplicationResponse reject(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                                       @Valid @RequestBody ReasonRequest req) {
         return ApplicationResponse.from(workflow.reject(id, req.reason(), CurrentUser.from(jwt)));
+    }
+
+    /** What the file is waiting for, and whether it will move on by itself. */
+    @GetMapping("/applications/{id}/next")
+    public NextStepView next(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return autopilot.next(id, CurrentUser.from(jwt));
     }
 
     @GetMapping("/applications/{id}/tracks")

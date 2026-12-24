@@ -18,6 +18,9 @@ public enum IntegrationKind {
     public String title() { return title; }
     public String source() { return source; }
 
+    /** Credit and bank data: the customer must agree each time, so these never run by themselves. */
+    public boolean needsConsent() { return this == BUREAU_PULL || this == ACCOUNT_AGGREGATOR; }
+
     public static IntegrationKind bySource(String source) {
         for (IntegrationKind k : values()) if (k.source.equals(source)) return k;
         return null;

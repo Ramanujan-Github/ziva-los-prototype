@@ -167,6 +167,8 @@ public class ConfigValidator implements InitializingBean {
             if (ic.role() == null) errors.add(ip + "missing role");
             if (ic.provider() == null || !integrations.hasProvider(ic.kind(), ic.provider()))
                 errors.add(ip + "no provider called '" + ic.provider() + "'");
+            if (Boolean.TRUE.equals(ic.autoRun()) && ic.kind().needsConsent())
+                errors.add(ip + "auto-run is not allowed: the customer must agree each time");
             int from = order.indexOf(ic.fromStage());
             if (from < 0) errors.add(ip + "from-stage '" + ic.fromStage() + "' is not a stage");
             if (ic.requiredBy() != null) {
@@ -185,6 +187,10 @@ public class ConfigValidator implements InitializingBean {
 
         for (StageConfig s : c.stages()) {
             String sp = p + "stage " + s.name() + ": ";
+            // approving a loan and releasing the money always take a person
+            if (Boolean.TRUE.equals(s.autoMove())
+                    && (s.reviews() != null || c.stages().indexOf(s) >= c.stages().size() - 2))
+                errors.add(sp + "auto-move is not allowed on an approval stage or the last two stages");
             if ((s.reviews() != null || s.limitField() != null) && s.form() == null)
                 errors.add(sp + "reviews / limit-field need a form on the stage");
 

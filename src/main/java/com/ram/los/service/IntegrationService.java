@@ -23,6 +23,7 @@ import com.ram.los.enums.AppStatus;
 import com.ram.los.enums.HistoryAction;
 import com.ram.los.enums.IntegrationKind;
 import com.ram.los.enums.IntegrationStatus;
+import com.ram.los.enums.Role;
 import com.ram.los.exception.ForbiddenActionException;
 import com.ram.los.exception.NotFoundException;
 import com.ram.los.exception.WorkflowException;
@@ -172,6 +173,31 @@ public class IntegrationService {
         callRepo.save(call);
     }
 
+    // ================= autopilot =================
+
+    /**
+     * Checks marked auto-run that belong to the current stage and haven't passed. One that failed
+     * is tried again only if the form was submitted since ('formSubmitted').
+     */
+    public List<IntegrationKind> dueForAutoRun(Application app, LocalDateTime formSubmitted) {
+        ClientConfig cfg = config(app);
+        if (cfg.integrations() == null) return List.of();
+        List<IntegrationCall> calls = callRepo.findByApplicationIdOrderByCalledAtDescIdDesc(app.getId());
+        return cfg.integrations().stream()
+                .filter(ic -> Boolean.TRUE.equals(ic.autoRun()))
+                .filter(ic -> app.getCurrentStage().equals(ic.requiredBy() != null ? ic.requiredBy() : ic.fromStage()))
+                .map(IntegrationConfig::kind)
+                .filter(kind -> calls.stream().filter(c -> c.getKind() == kind).findFirst()
+                        .map(last -> last.getStatus() != IntegrationStatus.SUCCESS
+                                && formSubmitted != null && formSubmitted.isAfter(last.getCalledAt()))
+                        .orElse(true))
+                .toList();
+    }
+
+    public Role roleFor(Application app, IntegrationKind kind) {
+        return configFor(config(app), kind).role();
+    }
+
     // ================= gate (called by the workflow) =================
 
     /** A stage can't be left until the integrations it requires have passed. */
@@ -183,11 +209,15 @@ public class IntegrationService {
             if (!stage.equals(ic.requiredBy())) continue;
             IntegrationCall last = calls.stream().filter(c -> c.getKind() == ic.kind()).findFirst().orElse(null);
             if (last == null)
-                throw new WorkflowException("Run " + ic.kind().title() + " first");
+                throw new WorkflowException(notRunYet(ic.kind()));
             if (last.getStatus() != IntegrationStatus.SUCCESS)
                 throw new WorkflowException(ic.kind().title() + " did not pass: " + last.getSummary()
                         + ". Correct the details and run it again");
         }
+    }
+
+    static String notRunYet(IntegrationKind kind) {
+        return "Run " + kind.title() + " first";
     }
 
     // ================= helpers =================

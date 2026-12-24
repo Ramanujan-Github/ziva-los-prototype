@@ -14,22 +14,24 @@ los:
         - { field: cibilScore, op: LT, value: "650", track: CREDIT_VERIF }
         - { field: employmentType, op: EQ, value: SELF_EMP, track: CREDIT_VERIF }
         - { field: loanAmount, op: GT, value: "5000000", track: CREDIT_VERIF }
+      # auto-move: the file leaves the stage by itself once its form, checks and documents are complete.
+      # Approval, sanction and disbursal always take a person.
       stages:
-        - { name: LEAD, role: SALES, form: lead }
-        - { name: LOGIN_FEE, role: SALES, form: loginFee }
-        - { name: APPLICATION, role: SALES, form: application }
-        - { name: DOC_COLLECTION, role: SALES }
-        - { name: DOC_VERIFICATION, role: CREDIT }
-        - { name: CAM, role: CREDIT, form: cam }
+        - { name: LEAD, role: SALES, form: lead, auto-move: true }
+        - { name: LOGIN_FEE, role: SALES, form: loginFee, auto-move: true }
+        - { name: APPLICATION, role: SALES, form: application, auto-move: true }
+        - { name: DOC_COLLECTION, role: SALES, auto-move: true }
+        - { name: DOC_VERIFICATION, role: CREDIT, auto-move: true }
+        - { name: CAM, role: CREDIT, form: cam, auto-move: true }
         - { name: CREDIT_APPROVAL, role: CREDIT, form: approval, reviews: cam, limit-field: sanctionedAmount }
         - { name: SANCTION, role: OPS }
         - { name: DISBURSED, role: OPS }
       # outside services: provider "mock" until a real vendor is plugged in;
       # required-by = the stage that can't be left until the check has passed
       integrations:
-        - { kind: PAN_VERIFY, provider: mock, from-stage: LEAD, role: SALES, required-by: LEAD }
+        - { kind: PAN_VERIFY, provider: mock, from-stage: LEAD, role: SALES, required-by: LEAD, auto-run: true }
         - { kind: BUREAU_PULL, provider: mock, from-stage: APPLICATION, role: SALES, required-by: APPLICATION }
-        - { kind: PENNY_DROP, provider: mock, from-stage: APPLICATION, role: SALES }
+        - { kind: PENNY_DROP, provider: mock, from-stage: APPLICATION, role: SALES, auto-run: true }
         - { kind: ACCOUNT_AGGREGATOR, provider: mock, from-stage: CAM, role: CREDIT, required-by: CAM }
       # lead entry can fetch the customer's details from CKYC; leave this out for manual entry only
       ckyc: { provider: mock }
