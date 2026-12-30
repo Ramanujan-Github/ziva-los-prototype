@@ -97,7 +97,8 @@ abstract class ApiTestSupport {
     // ---------- integrations ----------
 
     protected ResultActions runIntegration(int id, String client, String role, String kind) throws Exception {
-        return mvc.perform(post("/applications/{id}/integrations/{kind}", id, kind).with(as(client, role)));
+        return mvc.perform(post("/applications/{id}/integrations/{kind}", id, kind).with(as(client, role))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"consent\":true}"));
     }
 
     /** Runs every integration the current stage requires that hasn't passed yet. Returns how many ran. */

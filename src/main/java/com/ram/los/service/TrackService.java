@@ -237,10 +237,13 @@ public class TrackService {
             if (i <= cur) engine.prefill(def, data, app, sources);
 
             boolean editable = open && i == cur && st.role() == user.role();
+            // what credit and operations found is not for sales; the progress is
+            boolean hidden = !cfg.creditVisibleTo(user.role()) && st.role() != user.role();
             steps.add(new FormView(st.key(), st.title() != null ? st.title() : def.title(), t.getTrackType(),
-                    st.role(), sub == null ? "NOT_STARTED" : sub.getStatus().name(), editable, def, data,
+                    st.role(), sub == null ? "NOT_STARTED" : sub.getStatus().name(), editable, def,
+                    hidden ? Map.of() : data,
                     sub == null ? null : sub.getSubmittedBy(), sub == null ? null : sub.getSubmittedAt(),
-                    List.of(), null));
+                    List.of(), hidden ? "The details are visible to credit and operations" : null));
         }
 
         String title = flow.title() != null ? flow.title() : t.getTrackType();

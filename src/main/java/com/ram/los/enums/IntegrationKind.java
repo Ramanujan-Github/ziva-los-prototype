@@ -20,7 +20,13 @@ public enum IntegrationKind {
     public String source() { return source; }
 
     /** Credit and bank data: the customer must agree each time, so these never run by themselves. */
-    public boolean needsConsent() { return this == BUREAU_PULL || this == ACCOUNT_AGGREGATOR; }
+    public boolean needsConsent() { return consentPurpose() != null; }
+
+    /** The consent this check runs on, or null if it needs none of its own. */
+    public ConsentPurpose consentPurpose() {
+        return this == BUREAU_PULL ? ConsentPurpose.CREDIT_REPORT
+                : this == ACCOUNT_AGGREGATOR ? ConsentPurpose.BANK_STATEMENTS : null;
+    }
 
     public static IntegrationKind bySource(String source) {
         for (IntegrationKind k : values()) if (k.source.equals(source)) return k;

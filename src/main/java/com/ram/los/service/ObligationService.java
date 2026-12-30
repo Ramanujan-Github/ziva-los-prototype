@@ -47,6 +47,9 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class ObligationService {
 
+    /** Starts the message that holds a stage back. The rest names the payments. */
+    static final String QUESTION = "Ask the customer about regular payments that are not on the credit report";
+
     private final ApplicationRepository appRepo;
     private final ObligationDecisionRepository decisionRepo;
     private final StageHistoryRepository historyRepo;
@@ -184,7 +187,7 @@ public class ObligationService {
         String names = assess(app, cfg, null).items().stream().filter(i -> i.counted() == null)
                 .map(i -> i.name() + " ₹" + i.monthly().toPlainString()).collect(Collectors.joining(", "));
         if (!names.isEmpty())
-            throw new WorkflowException("Ask the customer about regular payments that are not on the credit report: " + names);
+            throw new WorkflowException(QUESTION + ": " + names);
     }
 
     // ================= helpers =================

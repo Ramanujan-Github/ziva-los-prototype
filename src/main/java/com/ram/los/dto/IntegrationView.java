@@ -16,4 +16,5 @@ public record IntegrationView(
         IntegrationStatus lastStatus, String lastSummary,
         String lastCalledBy, LocalDateTime lastCalledAt, Integer lastDurationMs,
         Map<String, Object> lastResponse,
-        int calls) {}
+        int calls,
+        boolean askConsent) {}         // the customer has to agree before it can run

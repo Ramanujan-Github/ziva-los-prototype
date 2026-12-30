@@ -76,7 +76,11 @@ export const api = {
     data(http.put(`/tracks/${trackId}/steps/${stepKey}`, { data: values, submit })),
   reopenTrack: (trackId, reason) => data(http.post(`/tracks/${trackId}/reopen`, { reason })),
   integrations: (id) => data(http.get(`/applications/${id}/integrations`)),
-  runIntegration: (id, kind) => data(http.post(`/applications/${id}/integrations/${kind}`)),
+  runIntegration: (id, kind, consent) => data(http.post(`/applications/${id}/integrations/${kind}`, { consent })),
+  consents: (id) => data(http.get(`/applications/${id}/consents`)),
+  withdrawConsent: (id, consentId) => data(http.post(`/applications/${id}/consents/${consentId}/withdraw`)),
+  accessLog: (id) => data(http.get(`/applications/${id}/access-log`)),
+  risk: (id) => data(http.get(`/applications/${id}/risk`)),
 
   documents: (id) => data(http.get(`/applications/${id}/documents`)),
   uploadDocument: (id, type, file) => {

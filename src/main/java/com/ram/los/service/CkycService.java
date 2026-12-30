@@ -22,6 +22,7 @@ import com.ram.los.dto.CkycView;
 import com.ram.los.entity.CkycSession;
 import com.ram.los.enums.CkycIdType;
 import com.ram.los.enums.CkycStatus;
+import com.ram.los.enums.ConsentPurpose;
 import com.ram.los.enums.Role;
 import com.ram.los.exception.BadRequestException;
 import com.ram.los.exception.ForbiddenActionException;
@@ -48,14 +49,16 @@ public class CkycService {
     private final FormSubmissionRepository formRepo;
     private final LosProperties props;
     private final FormEngine engine;
+    private final ConsentService consents;
     private final Map<String, CkycProvider> providers = new HashMap<>();
 
     public CkycService(CkycSessionRepository repo, FormSubmissionRepository formRepo,
-                       LosProperties props, FormEngine engine, List<CkycProvider> all) {
+                       LosProperties props, FormEngine engine, ConsentService consents, List<CkycProvider> all) {
         this.repo = repo;
         this.formRepo = formRepo;
         this.props = props;
         this.engine = engine;
+        this.consents = consents;
         all.forEach(p -> providers.put(p.provider(), p));
     }
 
@@ -108,6 +111,7 @@ public class CkycService {
         CkycSession s = open(id, user, CkycStatus.FOUND, CkycStatus.OTP_SENT);
         if (!consent) throw new BadRequestException("The customer must agree before their record is fetched");
         if (s.getOtpSends() >= MAX_OTP_SENDS) throw new WorkflowException("The OTP was already sent " + MAX_OTP_SENDS + " times");
+        consents.record(ConsentPurpose.IDENTITY, ref(s.getId()), user);
         try {
             OtpResult r = provider(s).sendOtp(s.getReference(), s.getMobile());
             if (r.sent()) {
@@ -173,6 +177,7 @@ public class CkycService {
     public void link(CkycSession s, Long applicationId) {
         s.setApplicationId(applicationId);
         repo.save(s);
+        consents.attach(ref(s.getId()), applicationId);
     }
 
     /** For the audit trail: where the details came from, and why CKYC wasn't used. */
@@ -213,6 +218,11 @@ public class CkycService {
     }
 
     // ================= helpers =================
+
+    /** How consents refer to a CKYC fetch. */
+    static String ref(Long id) {
+        return "ckyc:" + id;
+    }
 
     /** A session of this client, started by this user and not yet used, in one of these statuses. */
     private CkycSession open(Long id, CurrentUser user, CkycStatus... allowed) {

@@ -230,3 +230,8 @@ div.eligibility small { display: block; margin-top: 4px; opacity: .85; }
 .risk .months .late1 { background: #fde68a; }
 .risk .months .late30 { background: #f59e0b; }
 .risk .months .late90 { background: #dc2626; }
+/* consent and views */
+.privacy .scroll { overflow-x: auto; }
+.privacy details { margin-top: 12px; }
+.privacy summary { cursor: pointer; }
+.agree { white-space: normal; margin-bottom: 6px; }

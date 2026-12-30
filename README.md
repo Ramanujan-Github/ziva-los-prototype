@@ -200,6 +200,8 @@ Invalid clients.yml:
 
 **Optional: risk category.** `risk-check: { high-dpd: 90, high-months: 24, medium-dpd: 30, medium-months: 12, good-score: 700, medium-bounces: 2 }` sorts the customer into high, medium or low risk from the credit report, the bank statements and our own loan records (`LOAN_RECORDS`). An NPA, write-off, legal case, wilful default or seizure is always high. Someone who never borrowed is "no credit history", not high risk. High risk suggests a senior review; it never rejects a file.
 
+**Privacy.** Roles outside `credit-visible-to` get only the score, total EMI and average income from the checks, not the loans, defaults or payments behind them, and not the CAM or approval forms. A credit report or bank statements can be fetched only on a recorded consent, valid for 30 days (a placeholder). Every view of a file, the 360 page or a document is logged.
+
 **What needs code:** a new kind of rule field (only `cibilScore`, `employmentType`, `loanAmount` and `income` are supported today, see `RuleEngine.SUPPORTED_FIELDS`) or a new kind of workflow behaviour.
 
 ---
@@ -217,6 +219,9 @@ All endpoints except login and docs need `Authorization: Bearer <token>`. Full i
 | GET | `/applications/{id}/obligations` | credit-visible roles | Declared, reported and paid EMIs compared |
 | POST | `/applications/{id}/obligations/decisions` | CREDIT | Count a payment or not, with the explanation |
 | GET | `/applications/{id}/customer-360` | credit-visible roles | Everything known about the customer: risk category with reasons, a suggested next step, and ways to bring FOIR and LTV within limits |
+| GET | `/applications/{id}/consents` | all | What the customer agreed to, and until when |
+| POST | `/applications/{id}/consents/{consentId}/withdraw` | all | The customer withdrew a consent |
+| GET | `/applications/{id}/access-log` | credit-visible roles | Who opened the file, the 360 view or a document |
 | GET | `/applications/{id}/next` | any | What the file is waiting for |
 | POST | `/intake` | SALES | Quick start from PAN, mobile and loan amount; `/intake/{id}/...` runs each step |
 | POST | `/ckyc/search` | SALES | Look a customer up in CKYC by PAN or CKYC number (masked result) |

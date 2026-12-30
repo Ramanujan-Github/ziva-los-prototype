@@ -34,6 +34,7 @@ import com.ram.los.entity.Application;
 import com.ram.los.entity.LeadIntake;
 import com.ram.los.enums.CkycIdType;
 import com.ram.los.enums.CkycStatus;
+import com.ram.los.enums.ConsentPurpose;
 import com.ram.los.enums.IdentitySource;
 import com.ram.los.enums.IntegrationKind;
 import com.ram.los.enums.IntegrationStatus;
@@ -72,6 +73,7 @@ public class IntakeService {
     private final LosProperties props;
     private final FormEngine engine;
     private final CkycService ckyc;
+    private final ConsentService consents;
     private final IntegrationService integrations;
     private final WorkflowService workflow;
     private final CreditCalc creditCalc;
@@ -80,7 +82,7 @@ public class IntakeService {
     private final Map<String, AadhaarQrReader> qrReaders = new HashMap<>();
 
     public IntakeService(LeadIntakeRepository repo, FormSubmissionRepository formRepo, LosProperties props,
-                         FormEngine engine, CkycService ckyc, IntegrationService integrations,
+                         FormEngine engine, CkycService ckyc, ConsentService consents, IntegrationService integrations,
                          WorkflowService workflow, CreditCalc creditCalc, RuleEngine rules,
                          List<DigiLockerProvider> digilockers,
                          List<AadhaarQrReader> qrReaders) {
@@ -89,6 +91,7 @@ public class IntakeService {
         this.props = props;
         this.engine = engine;
         this.ckyc = ckyc;
+        this.consents = consents;
         this.integrations = integrations;
         this.workflow = workflow;
         this.creditCalc = creditCalc;
@@ -139,7 +142,9 @@ public class IntakeService {
             message = found.message();
             failIfOver(in, found);
         }
-        return view(repo.save(in), message, user);
+        LeadIntake saved = repo.save(in);
+        consents.record(ConsentPurpose.IDENTITY, ref(saved), user);
+        return view(saved, message, user);
     }
 
     // ================= identity sources =================
@@ -248,6 +253,7 @@ public class IntakeService {
     public IntakeView creditReport(Long id, boolean consent, CurrentUser user) {
         LeadIntake in = identifiedIntake(id, user);
         needConsent(consent);
+        consents.record(ConsentPurpose.CREDIT_REPORT, ref(in), user);
         if (in.getBureauResult() == null)                       // paid, and recorded on the customer's file: once only
             in.setBureauResult(write(integrations.check(config(user), IntegrationKind.BUREAU_PULL, context(in))));
         return view(repo.save(in), null, user);
@@ -257,6 +263,7 @@ public class IntakeService {
     public IntakeView bankStatements(Long id, boolean consent, CurrentUser user) {
         LeadIntake in = identifiedIntake(id, user);
         needConsent(consent);
+        consents.record(ConsentPurpose.BANK_STATEMENTS, ref(in), user);
         if (in.getBankResult() == null)
             in.setBankResult(write(integrations.check(config(user), IntegrationKind.ACCOUNT_AGGREGATOR, context(in))));
         return view(repo.save(in), null, user);
@@ -352,6 +359,7 @@ public class IntakeService {
                 req.propertyValue(), req.loanAmount(), req.tenureMonths(), score, null), declared, auditNote(in, moved), user);
         in.setApplicationId(app.getId());
         repo.save(in);
+        consents.attach(ref(in), app.getId());
 
         // the checks already done count towards the stages that require them
         attach(app, IntegrationKind.PAN_VERIFY, in.getPanResult(), user);
@@ -375,6 +383,11 @@ public class IntakeService {
     }
 
     // ================= helpers =================
+
+    /** How consents refer to a quick start. */
+    private static String ref(LeadIntake in) {
+        return "intake:" + in.getId();
+    }
 
     /** Stores the identity, then checks the PAN again now that there is a name to compare. */
     private void identified(LeadIntake in, IdentitySource source, Map<String, Object> data, CurrentUser user) {
@@ -470,6 +483,14 @@ public class IntakeService {
         return new Check(r.status() == IntegrationStatus.SUCCESS, r.summary(), r.response());
     }
 
+    /** A credit or bank check, without the details for those who may not see them. */
+    private Check check(String json, IntegrationKind kind, ClientConfig cfg, CurrentUser user) {
+        if (json == null || cfg.creditVisibleTo(user.role())) return check(json);
+        IntegrationResult r = result(json);
+        return new Check(r.status() == IntegrationStatus.SUCCESS, CreditPrivacy.summary(r.status()),
+                CreditPrivacy.response(kind, r.response()));
+    }
+
     private IntakeView view(LeadIntake in, String message, CurrentUser user) {
         ClientConfig cfg = config(user);
         IdentitySource current = current(in, cfg);
@@ -485,8 +506,8 @@ public class IntakeService {
                 current == IdentitySource.CKYC ? ckyc.get(in.getCkycId(), user) : null,
                 in.getDigilockerRef() != null,
                 in.getIdentitySource(), in.getIdentityData() == null ? null : engine.read(in.getIdentityData()),
-                integrations.offers(cfg, IntegrationKind.BUREAU_PULL), check(in.getBureauResult()),
-                integrations.offers(cfg, IntegrationKind.ACCOUNT_AGGREGATOR), check(in.getBankResult()),
+                integrations.offers(cfg, IntegrationKind.BUREAU_PULL), check(in.getBureauResult(), IntegrationKind.BUREAU_PULL, cfg, user),
+                integrations.offers(cfg, IntegrationKind.ACCOUNT_AGGREGATOR), check(in.getBankResult(), IntegrationKind.ACCOUNT_AGGREGATOR, cfg, user),
                 formRepo.findMatches("lead", "pan", in.getPan(), in.getClientId(), -1L));
     }
 }

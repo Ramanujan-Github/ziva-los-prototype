@@ -71,6 +71,8 @@ public class AutopilotService {
         ClientConfig cfg = config(app.getClientId());
         StageConfig stage = stage(app, cfg);
         List<String> blockers = new ArrayList<>(workflow.blockers(app));
+        if (!cfg.creditVisibleTo(user.role()))
+            blockers.replaceAll(b -> b.startsWith(ObligationService.QUESTION) ? "Credit has questions for the customer" : b);
         boolean automatic = automatic(stage);
         // checks the autopilot will run by itself are not something anyone has to do
         if (automatic)

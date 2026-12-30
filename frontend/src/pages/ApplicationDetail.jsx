@@ -6,6 +6,7 @@ import FormPanel from "../components/FormPanel";
 import TrackPanel from "../components/TrackPanel";
 import IntegrationsPanel from "../components/IntegrationsPanel";
 import { RiskBadge } from "../components/RiskCard";
+import PrivacyPanel from "../components/PrivacyPanel";
 import ObligationsPanel from "../components/ObligationsPanel";
 
 const DOC_BADGE = { MISSING: "pending", VERIFIED: "cleared", REJECTED: "failed" };
@@ -43,6 +44,8 @@ export default function ApplicationDetail() {
   const [nextStep, setNextStep] = useState(null);
   const [obligations, setObligations] = useState(null);
   const [risk, setRisk] = useState(null);
+  const [consents, setConsents] = useState([]);
+  const [views, setViews] = useState(null);
   const [err, setErr] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,7 +77,9 @@ export default function ApplicationDetail() {
       setIntegrations(i);
       setNextStep(n);
       setCredit(canSeeCredit ? await api.credit(id).catch(() => null) : null);
-      setRisk(ratesRisk ? (await api.customer360(id)).risk : null);
+      setRisk(ratesRisk ? await api.risk(id) : null);
+      setConsents(await api.consents(id));
+      setViews(canSeeCredit ? await api.accessLog(id) : null);
       setObligations(checksObligations ? await api.obligations(id) : null);
     } catch (e) {
       if (e?.response?.status === 404) setNotFound(true);
@@ -153,7 +158,7 @@ export default function ApplicationDetail() {
         <Link to="/" className="button ghost">← Queue</Link>
         <h2>#{app.id} · {app.applicantName}</h2>
         <span className={`badge ${app.status.toLowerCase()}`}>{app.status}</span>
-        {risk && <RiskBadge category={risk.category} />}
+        {risk?.category && <RiskBadge category={risk.category} />}
         {canSeeCredit && <Link to={`/applications/${app.id}/customer`} className="button ghost">Customer 360°</Link>}
       </div>
 
@@ -320,7 +325,7 @@ export default function ApplicationDetail() {
 
       {/* Integrations: PAN, bureau, penny drop, bank statements */}
       <IntegrationsPanel items={integrations} busy={busy}
-                         onRun={(kind) => act(() => api.runIntegration(app.id, kind))} />
+                         onRun={(kind, consent) => act(() => api.runIntegration(app.id, kind, consent))} />
 
       {/* Forms: the open one is expanded, earlier ones are read-only and collapsed */}
       {forms.map((f) => (
@@ -460,6 +465,9 @@ export default function ApplicationDetail() {
           ))
         )}
       </div>
+      <PrivacyPanel consents={consents} views={views} busy={busy} active={active}
+                    onWithdraw={(consentId) => act(() => api.withdrawConsent(app.id, consentId))} />
+
       {/* Audit trail */}
       <div className="card">
         <h3>Audit trail</h3>

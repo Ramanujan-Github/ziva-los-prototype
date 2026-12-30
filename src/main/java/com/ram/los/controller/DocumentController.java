@@ -3,7 +3,9 @@ package com.ram.los.controller;
 import com.ram.los.dto.DocumentChecklist;
 import com.ram.los.dto.DocumentItem;
 import com.ram.los.dto.ReasonRequest;
+import com.ram.los.enums.ViewedItem;
 import com.ram.los.security.CurrentUser;
+import com.ram.los.service.AccessLogService;
 import com.ram.los.service.AutopilotService;
 import com.ram.los.service.DocumentService;
 import jakarta.validation.Valid;
@@ -26,10 +28,14 @@ public class DocumentController {
 
     private final DocumentService documents;
     private final AutopilotService autopilot;
+    private final AccessLogService accessLog;
 
     @GetMapping("/applications/{id}/documents")
     public DocumentChecklist checklist(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return documents.checklist(id, CurrentUser.from(jwt));
+        CurrentUser user = CurrentUser.from(jwt);
+        DocumentChecklist out = documents.checklist(id, user);
+        accessLog.file(id, user);
+        return out;
     }
 
     @PostMapping(value = "/applications/{id}/documents/{type}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -43,7 +49,9 @@ public class DocumentController {
 
     @GetMapping("/documents/{docId}/file")
     public ResponseEntity<byte[]> file(@AuthenticationPrincipal Jwt jwt, @PathVariable Long docId) {
-        DocumentService.FileDownload f = documents.download(docId, CurrentUser.from(jwt));
+        CurrentUser user = CurrentUser.from(jwt);
+        DocumentService.FileDownload f = documents.download(docId, user);
+        accessLog.viewed(documents.applicationOf(docId, user), ViewedItem.DOCUMENT, f.fileName(), user);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(f.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION,

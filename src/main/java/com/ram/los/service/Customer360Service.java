@@ -17,6 +17,7 @@ import com.ram.los.dto.Customer360View.Fact;
 import com.ram.los.dto.Customer360View.Section;
 import com.ram.los.dto.Customer360View.Suggestion;
 import com.ram.los.dto.ObligationsView;
+import com.ram.los.dto.RiskBadge;
 import com.ram.los.dto.RiskView;
 import com.ram.los.entity.Application;
 import com.ram.los.enums.FormStatus;
@@ -100,6 +101,13 @@ public class Customer360Service {
         Object pan = formRepo.findByApplicationIdAndFormKey(app.getId(), "lead")
                 .map(f -> engine.read(f.getData()).get("pan")).orElse(null);
         return pan == null || pan.equals(result.get("pan")) ? result : null;
+    }
+
+    /** Only the category, for the badge on the application page. */
+    @Transactional(readOnly = true)
+    public RiskBadge badge(Long appId, CurrentUser user) {
+        RiskView risk = view(appId, user).risk();
+        return new RiskBadge(risk == null ? null : risk.category());
     }
 
     private Section identity(Application app, ClientConfig cfg, Map<String, Object> pan, List<String> ask) {

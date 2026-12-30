@@ -3,6 +3,7 @@ package com.ram.los.controller;
 import com.ram.los.dto.FormView;
 import com.ram.los.dto.SaveFormRequest;
 import com.ram.los.security.CurrentUser;
+import com.ram.los.service.AccessLogService;
 import com.ram.los.service.AutopilotService;
 import com.ram.los.service.FormService;
 import com.ram.los.service.ObligationService;
@@ -20,10 +21,14 @@ public class FormController {
     private final FormService forms;
     private final AutopilotService autopilot;
     private final ObligationService obligations;
+    private final AccessLogService accessLog;
 
     @GetMapping("/applications/{id}/forms")
     public List<FormView> list(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return forms.forms(id, CurrentUser.from(jwt));
+        CurrentUser user = CurrentUser.from(jwt);
+        List<FormView> out = forms.forms(id, user);
+        accessLog.file(id, user);
+        return out;
     }
 
     @PutMapping("/applications/{id}/forms/{key}")

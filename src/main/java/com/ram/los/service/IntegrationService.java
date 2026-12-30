@@ -49,17 +49,20 @@ public class IntegrationService {
     private final StageHistoryRepository historyRepo;
     private final LosProperties props;
     private final FormEngine engine;
+    private final ConsentService consents;
     private final Map<String, IntegrationProvider> providers = new HashMap<>();
 
     public IntegrationService(IntegrationCallRepository callRepo, ApplicationRepository appRepo,
                               FormSubmissionRepository formRepo, StageHistoryRepository historyRepo,
-                              LosProperties props, FormEngine engine, List<IntegrationProvider> all) {
+                              LosProperties props, FormEngine engine, ConsentService consents,
+                              List<IntegrationProvider> all) {
         this.callRepo = callRepo;
         this.appRepo = appRepo;
         this.formRepo = formRepo;
         this.historyRepo = historyRepo;
         this.props = props;
         this.engine = engine;
+        this.consents = consents;
         all.forEach(p -> providers.put(key(p.kind(), p.provider()), p));
     }
 
@@ -98,6 +101,12 @@ public class IntegrationService {
 
     @Transactional
     public IntegrationView run(Long appId, IntegrationKind kind, CurrentUser user) {
+        return run(appId, kind, false, user);
+    }
+
+    /** 'consent': the customer agreed just now. Needed for credit and bank data unless an earlier consent is valid. */
+    @Transactional
+    public IntegrationView run(Long appId, IntegrationKind kind, boolean consent, CurrentUser user) {
         Application app = scoped(appId, user);
         ClientConfig cfg = config(app);
         IntegrationConfig ic = configFor(cfg, kind);
@@ -107,6 +116,8 @@ public class IntegrationService {
             throw new ForbiddenActionException(kind.title() + " is run by " + ic.role());
         if (stageIndex(cfg, app.getCurrentStage()) < stageIndex(cfg, ic.fromStage()))
             throw new WorkflowException(kind.title() + " is available from " + ic.fromStage());
+
+        if (kind.needsConsent()) consents.require(app, kind.consentPurpose(), consent, user);
 
         IntegrationProvider provider = providers.get(key(kind, ic.provider()));
         Map<String, Map<String, Object>> forms = new HashMap<>();
@@ -227,13 +238,17 @@ public class IntegrationService {
         IntegrationCall last = calls.isEmpty() ? null : calls.get(0);
         boolean active = app.getStatus() == AppStatus.ACTIVE;
         boolean reached = stageIndex(cfg, app.getCurrentStage()) >= stageIndex(cfg, ic.fromStage());
+        boolean canRun = active && reached && ic.role() == user.role();
+        boolean hide = CreditPrivacy.restricted(ic.kind()) && !cfg.creditVisibleTo(user.role());
         boolean requiredNow = active && app.getCurrentStage().equals(ic.requiredBy());
         return new IntegrationView(ic.kind(), ic.kind().title(), ic.provider(), ic.fromStage(), ic.role(),
-                ic.requiredBy(), active && reached && ic.role() == user.role(), requiredNow,
-                last == null ? null : last.getStatus(), last == null ? null : last.getSummary(),
+                ic.requiredBy(), canRun, requiredNow,
+                last == null ? null : last.getStatus(), last == null ? null : hide ? CreditPrivacy.summary(last.getStatus()) : last.getSummary(),
                 last == null ? null : last.getCalledBy(), last == null ? null : last.getCalledAt(),
                 last == null ? null : last.getDurationMs(),
-                last == null ? null : engine.read(last.getResponse()), calls.size());
+                last == null ? null : hide ? CreditPrivacy.response(ic.kind(), engine.read(last.getResponse()))
+                        : engine.read(last.getResponse()), calls.size(),
+                canRun && ic.kind().needsConsent() && !consents.valid(app.getId(), ic.kind().consentPurpose()));
     }
 
     private IntegrationConfig configFor(ClientConfig cfg, IntegrationKind kind) {

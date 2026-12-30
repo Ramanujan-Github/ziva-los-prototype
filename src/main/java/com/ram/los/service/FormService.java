@@ -79,7 +79,9 @@ public class FormService {
         List<FormView> out = new ArrayList<>();
         for (int i = 0; i <= current; i++) {
             StageConfig s = stages.get(i);
-            if (s.form() != null) out.add(view(app, cfg, s, saved, sources, i == current, user));
+            // credit's own forms (CAM, approval) hold the figures sales may not see
+            boolean hidden = !cfg.creditVisibleTo(user.role()) && s.role() != user.role() && cfg.creditVisibleTo(s.role());
+            if (s.form() != null && !hidden) out.add(view(app, cfg, s, saved, sources, i == current, user));
         }
         return out;
     }

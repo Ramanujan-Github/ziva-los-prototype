@@ -202,8 +202,26 @@ public class WorkflowService {
 
     @Transactional(readOnly = true)
     public List<StageHistory> getHistory(Long appId, CurrentUser user) {
-        getApplication(appId, user);
-        return historyRepo.findByApplicationIdOrderByActedAtAsc(appId);
+        Application app = getApplication(appId, user);
+        List<StageHistory> all = historyRepo.findByApplicationIdOrderByActedAtAsc(appId);
+        return configFor(app.getClientId()).creditVisibleTo(user.role()) ? all
+                : all.stream().map(WorkflowService::withoutCreditDetails).toList();
+    }
+
+    /** The same entry without credit results, as a copy: the stored one is never changed. */
+    private static StageHistory withoutCreditDetails(StageHistory h) {
+        StageHistory c = new StageHistory();
+        c.setId(h.getId());
+        c.setApplicationId(h.getApplicationId());
+        c.setFromStage(h.getFromStage());
+        c.setToStage(h.getToStage());
+        c.setAction(h.getAction());
+        c.setReason(h.getAction() == HistoryAction.OBLIGATIONS ? "Existing EMIs checked by credit"
+                : CreditPrivacy.historyReason(h.getReason()));
+        c.setCategory(h.getCategory());
+        c.setActedBy(h.getActedBy());
+        c.setActedAt(h.getActedAt());
+        return c;
     }
 
     /** Everything that stops the file leaving its current stage. Empty if it can move. */

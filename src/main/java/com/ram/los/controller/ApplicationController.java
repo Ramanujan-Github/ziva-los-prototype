@@ -24,6 +24,7 @@ import com.ram.los.dto.TrackResponse;
 import com.ram.los.entity.Application;
 import com.ram.los.exception.ForbiddenActionException;
 import com.ram.los.security.CurrentUser;
+import com.ram.los.service.AccessLogService;
 import com.ram.los.service.AutopilotService;
 import com.ram.los.service.CreditCalc;
 import com.ram.los.service.QueueService;
@@ -42,6 +43,7 @@ public class ApplicationController {
     private final CreditCalc creditCalc;
     private final TrackService trackService;
     private final QueueService queueService;
+    private final AccessLogService accessLog;
 
     @PostMapping("/applications")
     @ResponseStatus(HttpStatus.CREATED)
@@ -64,7 +66,10 @@ public class ApplicationController {
 
     @GetMapping("/applications/{id}")
     public ApplicationResponse one(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return ApplicationResponse.from(workflow.getApplication(id, CurrentUser.from(jwt)));
+        CurrentUser user = CurrentUser.from(jwt);
+        ApplicationResponse out = ApplicationResponse.from(workflow.getApplication(id, user));
+        accessLog.file(id, user);
+        return out;
     }
 
     @PostMapping("/applications/{id}/move")
@@ -96,12 +101,18 @@ public class ApplicationController {
 
     @GetMapping("/applications/{id}/tracks")
     public List<TrackResponse> tracks(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return trackService.list(id, CurrentUser.from(jwt));
+        CurrentUser user = CurrentUser.from(jwt);
+        List<TrackResponse> out = trackService.list(id, user);
+        accessLog.file(id, user);
+        return out;
     }
 
     @GetMapping("/applications/{id}/history")
     public List<HistoryResponse> history(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return workflow.getHistory(id, CurrentUser.from(jwt)).stream().map(HistoryResponse::from).toList();
+        CurrentUser user = CurrentUser.from(jwt);
+        List<HistoryResponse> out = workflow.getHistory(id, user).stream().map(HistoryResponse::from).toList();
+        accessLog.file(id, user);
+        return out;
     }
 
     @GetMapping("/applications/{id}/credit")
@@ -111,7 +122,9 @@ public class ApplicationController {
         ClientConfig cfg = workflow.configFor(a.getClientId());
         if (!cfg.creditVisibleTo(user.role()))
             throw new ForbiddenActionException("Credit assessment is not visible to " + user.role());
-        return creditCalc.summarize(a, cfg);
+        CreditSummary out = creditCalc.summarize(a, cfg);
+        accessLog.file(id, user);
+        return out;
     }
 
     /** The logged-in user's own client configuration. */
