@@ -22,7 +22,7 @@ class AffordabilityAdvisorTest {
 
     private final ClientConfig cfg = new ClientConfig(
             "HOME_LOAN", 11.5, "DOC_VERIFICATION", "DISBURSED",
-            0.5, 0.8, List.of("CAM"), List.of(), List.of(), null, null, null, null, null, null, null, null, null, null, null, null);
+            0.5, 0.8, List.of("CAM"), List.of(), List.of(), null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     private static Application app(int income, int emis, int property, int loan, int months) {
         Application a = new Application();

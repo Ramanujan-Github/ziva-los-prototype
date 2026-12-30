@@ -48,6 +48,7 @@ public class WorkflowService {
     private final IntegrationService integrationService;
     private final CkycService ckycService;
     private final ObligationService obligationService;
+    private final CoApplicantService coApplicantService;
 
     // ================= commands =================
 
@@ -121,6 +122,7 @@ public class WorkflowService {
         formService.checkBeforeLeaving(app, from);
         integrationService.checkBeforeLeaving(app, from);
         obligationService.checkBeforeLeaving(app, from);
+        coApplicantService.checkBeforeLeaving(app, from);
 
         String next = stages.get(idx + 1).name();
         if (next.equals(cfg.gateStage())) checkTracksCleared(id);
@@ -234,6 +236,7 @@ public class WorkflowService {
         collect(out, () -> formService.checkBeforeLeaving(app, stage));
         collect(out, () -> integrationService.checkBeforeLeaving(app, stage));
         collect(out, () -> obligationService.checkBeforeLeaving(app, stage));
+        collect(out, () -> coApplicantService.checkBeforeLeaving(app, stage));
         collect(out, () -> documentService.checkBeforeLeaving(app, stage));
         if (cfg.stages().get(idx + 1).name().equals(cfg.gateStage())) collect(out, () -> checkTracksCleared(app.getId()));
         return out;

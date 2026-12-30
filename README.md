@@ -198,6 +198,8 @@ Invalid clients.yml:
 
 **Optional: obligations check.** `obligations-check: { stage: CAM, card-due-percent: 5 }` compares the EMIs the customer declared with the credit report and the bank statements. A regular payment that isn't on the report must be explained before that stage is completed. Loans on the report count unless an officer excludes them with a reason. A card reported without an EMI counts as that percentage of its balance.
 
+**Optional: co-applicant check.** `co-applicant-check: { form: application, section: coApplicants, stage: CAM, roles: [SALES, CREDIT] }` runs the PAN, credit report, bank statement and own loan record checks on every co-applicant, on their own consent. The stage can't be completed without them. The 360 page shows each one's risk and a FOIR that counts everyone.
+
 **Optional: risk category.** `risk-check: { high-dpd: 90, high-months: 24, medium-dpd: 30, medium-months: 12, good-score: 700, medium-bounces: 2 }` sorts the customer into high, medium or low risk from the credit report, the bank statements and our own loan records (`LOAN_RECORDS`). An NPA, write-off, legal case, wilful default or seizure is always high. Someone who never borrowed is "no credit history", not high risk. High risk suggests a senior review; it never rejects a file.
 
 **Privacy.** Roles outside `credit-visible-to` get only the score, total EMI and average income from the checks, not the loans, defaults or payments behind them, and not the CAM or approval forms. A credit report or bank statements can be fetched only on a recorded consent, valid for 30 days (a placeholder). Every view of a file, the 360 page or a document is logged.
@@ -219,6 +221,8 @@ All endpoints except login and docs need `Authorization: Bearer <token>`. Full i
 | GET | `/applications/{id}/obligations` | credit-visible roles | Declared, reported and paid EMIs compared |
 | POST | `/applications/{id}/obligations/decisions` | CREDIT | Count a payment or not, with the explanation |
 | GET | `/applications/{id}/customer-360` | credit-visible roles | Everything known about the customer: risk category with reasons, a suggested next step, and ways to bring FOIR and LTV within limits |
+| GET | `/applications/{id}/co-applicants` | all | The co-applicants and whether they were checked |
+| POST | `/applications/{id}/co-applicants/check` | SALES, CREDIT | Run every check on one co-applicant |
 | GET | `/applications/{id}/consents` | all | What the customer agreed to, and until when |
 | POST | `/applications/{id}/consents/{consentId}/withdraw` | all | The customer withdrew a consent |
 | GET | `/applications/{id}/access-log` | credit-visible roles | Who opened the file, the 360 view or a document |

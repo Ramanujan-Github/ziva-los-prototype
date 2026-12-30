@@ -26,6 +26,7 @@ public class Consent {
     private String clientId;
     private String sourceRef;            // e.g. intake:12, ckyc:7 or application:5
     private Long applicationId;          // null until the lead is created
+    private String person;               // a co-applicant's name, or null for the applicant
 
     @Enumerated(EnumType.STRING)
     private ConsentPurpose purpose;

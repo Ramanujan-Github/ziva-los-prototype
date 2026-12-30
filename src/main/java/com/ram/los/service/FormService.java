@@ -57,6 +57,7 @@ public class FormService {
     private final IntegrationService integrations;
     private final KycPrefill kyc;
     private final ObligationService obligations;
+    private final CoApplicantService coApplicants;
 
     /** Dedupe: other applications whose lead form has the same PAN. */
     private static final String DEDUPE_FORM = "lead";
@@ -112,6 +113,7 @@ public class FormService {
 
         if (submit) {
             obligations.checkBeforeLeaving(app, stage.name());
+            coApplicants.checkBeforeLeaving(app, stage.name());
             Map<String, String> errors = engine.validate(def, clean, app);
             if (!errors.isEmpty()) throw new FormValidationException(errors);
             checkApprovalLimit(cfg, stage, clean, user);

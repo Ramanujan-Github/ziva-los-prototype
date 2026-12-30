@@ -36,7 +36,8 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             CkycConfig ckyc,
             QuickStartConfig quickStart,
             ObligationsConfig obligationsCheck,
-            RiskConfig riskCheck) {
+            RiskConfig riskCheck,
+            CoApplicantConfig coApplicantCheck) {
 
         /** Days a track may stay open before it is overdue (R3): its own, else the client default. */
         public Integer slaFor(String trackType) {
@@ -86,6 +87,12 @@ public record LosProperties(Map<String, ClientConfig> clients) {
      * before 'stage' is completed. A card with no EMI on the report counts 'cardDuePercent' of its balance.
      */
     public record ObligationsConfig(String stage, int cardDuePercent) {}
+
+    /**
+     * Checks co-applicants like the applicant. They are the items of 'section' (with 'name' and 'pan') in 'form',
+     * one of 'roles' runs the checks, and 'stage' can't be completed without them.
+     */
+    public record CoApplicantConfig(String form, String section, String stage, List<Role> roles) {}
 
     /**
      * Cut-offs for the customer's risk category. An NPA, write-off, legal case or seizure is always high risk.

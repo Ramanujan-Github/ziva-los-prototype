@@ -42,6 +42,8 @@ los:
       # compares what the customer declared with the credit report and the bank statements.
       # Payments that aren't on the report must be explained before the CAM is submitted
       obligations-check: { stage: CAM, card-due-percent: 5 }
+      # co-applicants go through the same checks, on their own consent, before the CAM can be submitted
+      co-applicant-check: { form: application, section: coApplicants, stage: CAM, roles: [SALES, CREDIT] }
       # risk category from the repayment record. An NPA, write-off, legal case or seizure is always high.
       # These cut-offs are placeholders until Nivara's credit team sets them
       risk-check: { high-dpd: 90, high-months: 24, medium-dpd: 30, medium-months: 12, good-score: 700, medium-bounces: 2 }
@@ -214,7 +216,7 @@ los:
               fields:
                 - { key: name, label: "Name", type: TEXT, required: true }
                 - { key: relationship, label: "Relationship", type: SELECT, required: true, options: [SPOUSE, PARENT, SIBLING, CHILD, OTHER] }
-                - { key: pan, label: "PAN", type: TEXT, required: true, pattern: "[A-Z]{5}[0-9]{4}[A-Z]", example: "ABCDE1234F" }
+                - { key: pan, label: "PAN", type: TEXT, required: true, pattern: "[A-Z]{5}[0-9]{4}[A-Z]", example: "FGHPK5678L" }
                 - { key: mobile, label: "Mobile", type: PHONE, required: true, example: "9876543210" }
                 - { key: monthlyIncome, label: "Monthly income (₹)", type: MONEY, min: 0 }
             - key: references

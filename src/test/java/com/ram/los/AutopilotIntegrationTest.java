@@ -37,6 +37,7 @@ class AutopilotIntegrationTest extends ApiTestSupport {
         completeOpenForm(id, "NIVARA", "SALES", Map.of());                          // login fee
         completeOpenForm(id, "NIVARA", "SALES", Map.of());                          // application
         runIntegration(id, "NIVARA", "SALES", "BUREAU_PULL").andExpect(status().isOk());
+        checkCoApplicants(id, "NIVARA", "SALES");
         uploadAll(id, "NIVARA");
         verifyAll(id, "NIVARA");
     }
@@ -57,6 +58,7 @@ class AutopilotIntegrationTest extends ApiTestSupport {
         runIntegration(id, "NIVARA", "SALES", "BUREAU_PULL");
         assertEquals("DOC_COLLECTION", stage(id));
 
+        checkCoApplicants(id, "NIVARA", "SALES");
         uploadAll(id, "NIVARA");
         assertEquals("DOC_VERIFICATION", stage(id));
         verifyAll(id, "NIVARA");

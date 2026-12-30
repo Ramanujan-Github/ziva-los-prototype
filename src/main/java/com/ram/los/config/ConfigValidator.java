@@ -139,6 +139,21 @@ public class ConfigValidator implements InitializingBean {
                 errors.add(p + "risk-check: needs the BUREAU_PULL and ACCOUNT_AGGREGATOR integrations");
         }
 
+        if (c.coApplicantCheck() != null) {
+            var co = c.coApplicantCheck();
+            if (c.stages().stream().noneMatch(s -> s.name().equals(co.stage())))
+                errors.add(p + "co-applicant-check: unknown stage '" + co.stage() + "'");
+            if (co.roles() == null || co.roles().isEmpty()) errors.add(p + "co-applicant-check: needs at least one role");
+            FormDef def = c.forms() == null ? null : c.forms().get(co.form());
+            boolean found = def != null && def.sections() != null && def.sections().stream()
+                    .filter(s -> Boolean.TRUE.equals(s.repeat()) && s.key() != null && s.key().equals(co.section()) && s.fields() != null)
+                    .anyMatch(s -> s.fields().stream().map(FieldDef::key).toList().containsAll(List.of("name", "pan")));
+            if (!found) errors.add(p + "co-applicant-check: form '" + co.form() + "' needs a repeat section '"
+                    + co.section() + "' with the fields name and pan");
+            for (IntegrationKind k : List.of(IntegrationKind.PAN_VERIFY, IntegrationKind.BUREAU_PULL, IntegrationKind.ACCOUNT_AGGREGATOR))
+                if (!integrations.offers(c, k)) errors.add(p + "co-applicant-check: needs the " + k + " integration");
+        }
+
         // R3: time limits
         if (c.trackSlaDays() != null && c.trackSlaDays() <= 0) errors.add(p + "track-sla-days must be positive");
         if (c.trackFlows() != null)

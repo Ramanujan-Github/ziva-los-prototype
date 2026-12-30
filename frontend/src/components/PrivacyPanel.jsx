@@ -17,7 +17,7 @@ export default function PrivacyPanel({ consents, views, busy, active, onWithdraw
             <tbody>
               {consents.map((c) => (
                 <tr key={c.id}>
-                  <td><b>{c.title}</b><br /><small className="muted">“{c.wording}”</small></td>
+                  <td><b>{c.title}</b>{c.person && <> · {c.person} (co-applicant)</>}<br /><small className="muted">“{c.wording}”</small></td>
                   <td>{fmtDateTime(c.givenAt)}</td>
                   <td>{fmtDateTime(c.validUntil)}</td>
                   <td>{c.recordedBy}</td>
@@ -33,7 +33,7 @@ export default function PrivacyPanel({ consents, views, busy, active, onWithdraw
                         <button type="button" className="link small" onClick={() => setConfirming(null)}>Cancel</button>
                       </>
                     ) : (
-                      <button type="button" className="link small" onClick={() => setConfirming(c.id)}>Customer withdrew it</button>
+                      <button type="button" className="link small" onClick={() => setConfirming(c.id)}>Withdrawn by {c.person ? "co-applicant" : "customer"}</button>
                     ))}
                   </td>
                 </tr>

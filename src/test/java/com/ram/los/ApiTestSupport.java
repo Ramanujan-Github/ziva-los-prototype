@@ -86,6 +86,7 @@ abstract class ApiTestSupport {
      */
     protected void move(int id, String client, String role, int times) throws Exception {
         for (int i = 0; i < times; i++) {
+            checkCoApplicants(id, client, role);
             completeOpenForm(id, client, role, Map.of());
             if (runRequiredIntegrations(id, client, role) > 0)
                 completeOpenForm(id, client, role, Map.of());
@@ -115,6 +116,23 @@ abstract class ApiTestSupport {
                 ran++;
             }
         return ran;
+    }
+
+    /** Runs the checks on every co-applicant that wasn't checked yet, if this role may. */
+    protected void checkCoApplicants(int id, String client, String role) throws Exception {
+        String res = mvc.perform(get("/applications/{id}/co-applicants", id).with(as(client, role)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<Map<String, Object>> people = JsonPath.read(res, "$[*]");
+        for (Map<String, Object> p : people)
+            if (Boolean.TRUE.equals(p.get("canRun")) && "NOT_CHECKED".equals(p.get("status")))
+                checkCoApplicant(id, client, role, (String) p.get("pan"), true).andExpect(status().isOk());
+    }
+
+    protected ResultActions checkCoApplicant(int id, String client, String role, String pan, boolean consent) throws Exception {
+        return mvc.perform(post("/applications/{id}/co-applicants/check", id).with(as(client, role))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("pan", pan, "consent", consent))));
     }
 
     // ---------- forms ----------

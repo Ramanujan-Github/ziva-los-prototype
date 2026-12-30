@@ -40,7 +40,7 @@ public class ConsentService {
     public void record(ConsentPurpose purpose, String sourceRef, CurrentUser user) {
         LocalDateTime now = LocalDateTime.now();
         if (repo.findBySourceRef(sourceRef).stream().anyMatch(c -> c.getPurpose() == purpose && c.validAt(now))) return;
-        save(purpose, sourceRef, null, user, now);
+        save(purpose, sourceRef, null, null, user, now);
     }
 
     /** The lead now exists: its consents belong to it. */
@@ -56,14 +56,31 @@ public class ConsentService {
     public boolean valid(Long applicationId, ConsentPurpose purpose) {
         LocalDateTime now = LocalDateTime.now();
         return repo.findByApplicationIdOrderByIdDesc(applicationId).stream()
-                .anyMatch(c -> c.getPurpose() == purpose && c.validAt(now));
+                .anyMatch(c -> c.getPerson() == null && c.getPurpose() == purpose && c.validAt(now));
+    }
+
+    /** True if every one of these consents is valid for this source, e.g. one co-applicant. */
+    public boolean validFor(String sourceRef, List<ConsentPurpose> purposes) {
+        LocalDateTime now = LocalDateTime.now();
+        List<Consent> given = repo.findBySourceRef(sourceRef).stream().filter(c -> c.validAt(now)).toList();
+        return purposes.stream().allMatch(p -> given.stream().anyMatch(c -> c.getPurpose() == p));
+    }
+
+    /** The same rule as require(), for a co-applicant's own consents. */
+    public void requireFor(Application app, String sourceRef, String person, List<ConsentPurpose> purposes,
+                           boolean givenNow, CurrentUser user) {
+        if (validFor(sourceRef, purposes)) return;
+        if (!givenNow) throw new BadRequestException(person + " must agree first");
+        for (ConsentPurpose p : purposes)
+            if (!validFor(sourceRef, List.of(p))) save(p, sourceRef, app.getId(), person, user, LocalDateTime.now());
+        history(app, "Consent recorded from co-applicant " + person, user);
     }
 
     /** Goes ahead on a valid consent, or records the one just given. Otherwise the check may not run. */
     public void require(Application app, ConsentPurpose purpose, boolean givenNow, CurrentUser user) {
         if (valid(app.getId(), purpose)) return;
         if (!givenNow) throw new BadRequestException(purpose.title() + ": the customer must agree first");
-        save(purpose, "application:" + app.getId(), app.getId(), user, LocalDateTime.now());
+        save(purpose, "application:" + app.getId(), app.getId(), null, user, LocalDateTime.now());
         history(app, "Consent recorded: " + purpose.title(), user);
     }
 
@@ -83,17 +100,19 @@ public class ConsentService {
         c.setWithdrawnAt(LocalDateTime.now());
         c.setWithdrawnBy(user.actor());
         repo.save(c);
-        history(app, "Consent withdrawn by the customer: " + c.getPurpose().title(), user);
+        history(app, "Consent withdrawn by " + (c.getPerson() == null ? "the customer" : "co-applicant " + c.getPerson())
+                + ": " + c.getPurpose().title(), user);
         return list(appId, user);
     }
 
     // ================= helpers =================
 
-    private void save(ConsentPurpose purpose, String ref, Long appId, CurrentUser user, LocalDateTime now) {
+    private void save(ConsentPurpose purpose, String ref, Long appId, String person, CurrentUser user, LocalDateTime now) {
         Consent c = new Consent();
         c.setClientId(user.clientId());
         c.setSourceRef(ref);
         c.setApplicationId(appId);
+        c.setPerson(person);
         c.setPurpose(purpose);
         c.setWording(purpose.wording());
         c.setGivenAt(now);

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ram.los.config.LosProperties;
 import com.ram.los.config.LosProperties.ClientConfig;
+import com.ram.los.dto.CoApplicantFinding;
 import com.ram.los.dto.CreditSummary;
 import com.ram.los.dto.Customer360View;
 import com.ram.los.dto.Customer360View.Fact;
@@ -46,6 +47,7 @@ public class Customer360Service {
     private final LosProperties props;
     private final IntegrationService integrations;
     private final ObligationService obligations;
+    private final CoApplicantService coApplicants;
     private final KycPrefill kyc;
     private final CreditCalc creditCalc;
     private final RuleEngine rules;
@@ -66,6 +68,8 @@ public class Customer360Service {
         ObligationsView due = obligations.assess(app);
         CreditSummary credit = creditCalc.summarize(app, cfg);
 
+        List<CoApplicantFinding> people = coApplicants.findings(app);
+
         List<String> ask = new ArrayList<>();
         List<String> refer = new ArrayList<>();
         List<Section> sections = List.of(
@@ -74,7 +78,7 @@ public class Customer360Service {
                 obligations(due, ask),
                 property(app, cfg),
                 behaviour(app, report, bank, due, refer),
-                affordability(credit, cfg, refer));
+                affordability(app, credit, cfg, people, refer));
         if (cfg.rules() != null)
             rules.fire(app, cfg.rules()).forEach((track, why) ->
                     refer.add(track.replace('_', ' ') + " check needed by the client's rules"));
@@ -87,11 +91,19 @@ public class Customer360Service {
             if (risk.category() == RiskView.Category.INCOMPLETE) ask.addAll(risk.toCheck());
         }
 
+        for (CoApplicantFinding p : people) {
+            if (!p.checked()) ask.add("Check co-applicant " + p.name());
+            else if (p.risk() != null && p.risk().category() == RiskView.Category.HIGH)
+                refer.add("Co-applicant " + p.name() + " is high risk, see the reasons below");
+            if (!p.unexplained().isEmpty() && !settled(app))
+                ask.add("Ask co-applicant " + p.name() + " about payments not on their credit report: " + String.join(", ", p.unexplained()));
+        }
+
         boolean complete = pan != null && report != null && bank != null && (due == null || due.bankFetched());
         Suggestion s = !complete ? Suggestion.INCOMPLETE
                 : !ask.isEmpty() ? Suggestion.ASK_CUSTOMER
                 : !refer.isEmpty() ? Suggestion.REFER : Suggestion.PROCEED;
-        return new Customer360View(s, ask, refer, risk, !credit.withinFoir() || !credit.withinLtv(),
+        return new Customer360View(s, ask, refer, risk, people, !credit.withinFoir() || !credit.withinLtv(),
                 AffordabilityAdvisor.options(app, due, cfg, creditCalc), sections);
     }
 
@@ -106,17 +118,30 @@ public class Customer360Service {
     /** Only the category, for the badge on the application page. */
     @Transactional(readOnly = true)
     public RiskBadge badge(Long appId, CurrentUser user) {
-        RiskView risk = view(appId, user).risk();
-        return new RiskBadge(risk == null ? null : risk.category());
+        Customer360View v = view(appId, user);
+        if (v.risk() == null) return new RiskBadge(null, false);
+        RiskView.Category own = v.risk().category();
+        List<RiskView.Category> others = v.coApplicants().stream()
+                .map(p -> p.checked() ? p.risk().category() : RiskView.Category.INCOMPLETE).toList();
+        // the worst one, in this order. Nobody counts as low while someone is still unchecked
+        for (RiskView.Category c : List.of(RiskView.Category.HIGH, RiskView.Category.INCOMPLETE, RiskView.Category.MEDIUM)) {
+            if (own == c) return new RiskBadge(c, false);
+            if (others.contains(c)) return new RiskBadge(c, true);
+        }
+        return new RiskBadge(own, false);
+    }
+
+    /** The CAM records what the officer found, so once it is submitted open questions are settled. */
+    private boolean settled(Application app) {
+        return formRepo.findByApplicationIdAndFormKey(app.getId(), "cam")
+                .filter(f -> f.getStatus() == FormStatus.SUBMITTED).isPresent();
     }
 
     private Section identity(Application app, ClientConfig cfg, Map<String, Object> pan, List<String> ask) {
         Map<String, Object> k = cfg.ckyc() != null || cfg.quickStart() != null ? kyc.forApplication(app.getId()) : Map.of();
         String source = String.valueOf(k.getOrDefault("entryMode", "MANUAL"));
         boolean manual = source.equals("MANUAL");
-        // the CAM records what the officer found, so once it is submitted these are settled
-        boolean settled = formRepo.findByApplicationIdAndFormKey(app.getId(), "cam")
-                .filter(f -> f.getStatus() == FormStatus.SUBMITTED).isPresent();
+        boolean settled = settled(app);
         if (manual && !settled) ask.add("Identity details were typed by hand. Check them against the original documents");
 
         Object panNo = formRepo.findByApplicationIdAndFormKey(app.getId(), "lead")
@@ -190,14 +215,28 @@ public class Customer360Service {
                 text("Loan enquiries (6 months)", report == null ? null : report.get("enquiriesLast6Months"), false, "Credit report")));
     }
 
-    private Section affordability(CreditSummary c, ClientConfig cfg, List<String> refer) {
+    private Section affordability(Application app, CreditSummary c, ClientConfig cfg, List<CoApplicantFinding> people,
+                                  List<String> refer) {
         if (!c.withinFoir()) refer.add("FOIR is above the limit");
         if (!c.withinLtv()) refer.add("LTV is above the limit");
-        return new Section("Affordability", List.of(
+        List<Fact> f = new ArrayList<>(List.of(
                 money("EMI on this loan", c.emi(), false, null),
                 new Fact("FOIR", c.foir(), "PERCENT", !c.withinFoir(), "Limit " + BigDecimal.valueOf(cfg.maxFoir() * 100).stripTrailingZeros().toPlainString() + "%"),
                 new Fact("LTV", c.ltv(), "PERCENT", !c.withinLtv(), "Limit " + BigDecimal.valueOf(cfg.maxLtv() * 100).stripTrailingZeros().toPlainString() + "%"),
                 money("Eligible amount", c.eligibleAmount(), !c.requestEligible(), null)));
+
+        // shown next to the FOIR above, not instead of it: whose income counts is the lender's policy
+        List<CoApplicantFinding> checked = people.stream().filter(CoApplicantFinding::checked).toList();
+        if (!checked.isEmpty()) {
+            BigDecimal income = checked.stream().map(CoApplicantFinding::income).reduce(app.getIncome(), BigDecimal::add);
+            BigDecimal emis = checked.stream().map(CoApplicantFinding::emis).reduce(c.emi(), BigDecimal::add)
+                    .add(app.getExistingEmi() == null ? BigDecimal.ZERO : app.getExistingEmi());
+            BigDecimal foir = emis.divide(income, 4, java.math.RoundingMode.HALF_UP);
+            boolean above = foir.compareTo(BigDecimal.valueOf(cfg.maxFoir())) > 0;
+            if (above && c.withinFoir()) refer.add("FOIR is above the limit once the co-applicants' loans are counted");
+            f.add(2, new Fact("FOIR with co-applicants", foir, "PERCENT", above, "Everyone's income and EMIs"));
+        }
+        return new Section("Affordability", f);
     }
 
     private static Fact text(String label, Object value, boolean flagged, String source) {

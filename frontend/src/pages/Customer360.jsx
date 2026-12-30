@@ -57,6 +57,26 @@ export default function Customer360() {
 
       {view.risk && <RiskCard risk={view.risk} />}
 
+      {view.coApplicants.map((p, i) => {
+        const title = `Co-applicant: ${p.name}`;
+        const who = p.relationship ? label(p.relationship) : null;
+        if (!p.checked)
+          return (
+            <div key={i} className="card risk">
+              <h3>{title} <small>{who}</small></h3>
+              <p className="hint">Not checked yet. Run the co-applicant check on the application page.</p>
+            </div>
+          );
+        const figures = (
+          <>
+            <p>{who && <>{who} · </>}Average monthly credits {inr(p.income)} · Existing EMIs {inr(p.emis)}</p>
+            {p.unexplained.length > 0 && <p className="hint">Not on their credit report: {p.unexplained.join(", ")}</p>}
+          </>
+        );
+        return p.risk ? <RiskCard key={i} risk={p.risk} title={title}>{figures}</RiskCard>
+          : <div key={i} className="card risk"><h3>{title}</h3>{figures}</div>;
+      })}
+
       <div className="tiles">
         {view.sections.map((s) => (
           <div key={s.title} className="card">

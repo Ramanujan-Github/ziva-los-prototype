@@ -9,8 +9,8 @@ const CATEGORY = {
 };
 const NPA = ["SUBSTANDARD", "DOUBTFUL", "LOSS"];
 
-export const RiskBadge = ({ category }) => (
-  <span className={`badge ${CATEGORY[category][1]}`}>{CATEGORY[category][0]}</span>
+export const RiskBadge = ({ category, coApplicant }) => (
+  <span className={`badge ${CATEGORY[category][1]}`}>{CATEGORY[category][0]}{coApplicant && " (co-applicant)"}</span>
 );
 
 const tone = (days) => (days >= 90 ? "late90" : days >= 30 ? "late30" : days > 0 ? "late1" : "");
@@ -36,12 +36,13 @@ const problems = (a) => [
 ].filter(Boolean).join(", ");
 
 /** The customer's risk category, why, and the repayment record behind it. */
-export default function RiskCard({ risk }) {
+export default function RiskCard({ risk, title = "Repayment risk", children }) {
   return (
     <div className="card risk">
-      <h3>Repayment risk <RiskBadge category={risk.category} />
+      <h3>{title} <RiskBadge category={risk.category} />
         <small>{risk.existingCustomer == null ? "" : risk.existingCustomer ? "Existing customer" : "New customer"}</small>
       </h3>
+      {children}
       {risk.reasons.length > 0 && (
         <ul>{risk.reasons.map((r) => <li key={r.text} className={r.level === "HIGH" ? "bad" : ""}>{r.text}</li>)}</ul>
       )}

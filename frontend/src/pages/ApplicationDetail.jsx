@@ -6,6 +6,7 @@ import FormPanel from "../components/FormPanel";
 import TrackPanel from "../components/TrackPanel";
 import IntegrationsPanel from "../components/IntegrationsPanel";
 import { RiskBadge } from "../components/RiskCard";
+import CoApplicantsPanel from "../components/CoApplicantsPanel";
 import PrivacyPanel from "../components/PrivacyPanel";
 import ObligationsPanel from "../components/ObligationsPanel";
 
@@ -45,6 +46,7 @@ export default function ApplicationDetail() {
   const [obligations, setObligations] = useState(null);
   const [risk, setRisk] = useState(null);
   const [consents, setConsents] = useState([]);
+  const [coApplicants, setCoApplicants] = useState([]);
   const [views, setViews] = useState(null);
   const [err, setErr] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -79,6 +81,7 @@ export default function ApplicationDetail() {
       setCredit(canSeeCredit ? await api.credit(id).catch(() => null) : null);
       setRisk(ratesRisk ? await api.risk(id) : null);
       setConsents(await api.consents(id));
+      setCoApplicants(await api.coApplicants(id));
       setViews(canSeeCredit ? await api.accessLog(id) : null);
       setObligations(checksObligations ? await api.obligations(id) : null);
     } catch (e) {
@@ -158,7 +161,7 @@ export default function ApplicationDetail() {
         <Link to="/" className="button ghost">← Queue</Link>
         <h2>#{app.id} · {app.applicantName}</h2>
         <span className={`badge ${app.status.toLowerCase()}`}>{app.status}</span>
-        {risk?.category && <RiskBadge category={risk.category} />}
+        {risk?.category && <RiskBadge category={risk.category} coApplicant={risk.coApplicant} />}
         {canSeeCredit && <Link to={`/applications/${app.id}/customer`} className="button ghost">Customer 360°</Link>}
       </div>
 
@@ -324,6 +327,9 @@ export default function ApplicationDetail() {
       )}
 
       {/* Integrations: PAN, bureau, penny drop, bank statements */}
+      <CoApplicantsPanel people={coApplicants} busy={busy}
+                         onCheck={(pan, consent) => act(() => api.checkCoApplicant(app.id, pan, consent))} />
+
       <IntegrationsPanel items={integrations} busy={busy}
                          onRun={(kind, consent) => act(() => api.runIntegration(app.id, kind, consent))} />
 
