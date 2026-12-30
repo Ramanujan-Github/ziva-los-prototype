@@ -17,6 +17,7 @@ import com.ram.los.dto.Customer360View.Fact;
 import com.ram.los.dto.Customer360View.Section;
 import com.ram.los.dto.Customer360View.Suggestion;
 import com.ram.los.dto.ObligationsView;
+import com.ram.los.dto.RiskView;
 import com.ram.los.entity.Application;
 import com.ram.los.enums.FormStatus;
 import com.ram.los.enums.IntegrationKind;
@@ -76,11 +77,27 @@ public class Customer360Service {
             rules.fire(app, cfg.rules()).forEach((track, why) ->
                     refer.add(track.replace('_', ' ') + " check needed by the client's rules"));
 
+        RiskView risk = cfg.riskCheck() == null ? null : RiskAssessor.assess(forThisPan(report, app), bank,
+                forThisPan(results.get(IntegrationKind.LOAN_RECORDS), app),
+                integrations.offers(cfg, IntegrationKind.LOAN_RECORDS), cfg.riskCheck());
+        if (risk != null) {
+            if (risk.category() == RiskView.Category.HIGH) refer.add("High risk customer, see the reasons below");
+            if (risk.category() == RiskView.Category.INCOMPLETE) ask.addAll(risk.toCheck());
+        }
+
         boolean complete = pan != null && report != null && bank != null && (due == null || due.bankFetched());
         Suggestion s = !complete ? Suggestion.INCOMPLETE
                 : !ask.isEmpty() ? Suggestion.ASK_CUSTOMER
                 : !refer.isEmpty() ? Suggestion.REFER : Suggestion.PROCEED;
-        return new Customer360View(s, ask, refer, sections);
+        return new Customer360View(s, ask, refer, risk, sections);
+    }
+
+    /** A result fetched for another PAN (corrected since) says nothing about this customer. */
+    private Map<String, Object> forThisPan(Map<String, Object> result, Application app) {
+        if (result == null || result.get("pan") == null) return result;
+        Object pan = formRepo.findByApplicationIdAndFormKey(app.getId(), "lead")
+                .map(f -> engine.read(f.getData()).get("pan")).orElse(null);
+        return pan == null || pan.equals(result.get("pan")) ? result : null;
     }
 
     private Section identity(Application app, ClientConfig cfg, Map<String, Object> pan, List<String> ask) {

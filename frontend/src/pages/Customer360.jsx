@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, errMsg, inr, label, pct } from "../api";
+import RiskCard from "../components/RiskCard";
 
 const SUGGESTION = {
   INCOMPLETE: ["Not enough information yet", "review", "Run the PAN, credit bureau and bank statement checks first."],
@@ -44,11 +45,13 @@ export default function Customer360() {
 
       <div className={`eligibility ${tone}`} role="status">
         <b>Suggested next step: {title}</b>
-        <p>{meaning}</p>
+        <p>{meaning}{view.suggestion === "PROCEED" && view.risk?.category === "MEDIUM" && " Medium risk: cover the reasons below in the CAM."}</p>
         {view.toResolve.length > 0 && <><span>To ask or check</span><ul>{view.toResolve.map((r) => <li key={r}>{r}</li>)}</ul></>}
         {view.toRefer.length > 0 && <><span>Outside the usual limits</span><ul>{view.toRefer.map((r) => <li key={r}>{r}</li>)}</ul></>}
         <small>A suggestion from the figures below. The credit officer decides.</small>
       </div>
+
+      {view.risk && <RiskCard risk={view.risk} />}
 
       <div className="tiles">
         {view.sections.map((s) => (

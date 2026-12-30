@@ -26,7 +26,7 @@ class MockAccountAggregator extends MockProvider {
     private static List<Map<String, Object>> regularDebits(String pan) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> loan : MockBureauPull.accounts(pan))
-            if (loan.get("emi") != null)
+            if (loan.get("emi") != null && loan.get("dpd") == null)       // an unpaid loan leaves no payments
                 out.add(Map.of("party", loan.get("lender").toString().toUpperCase(), "category", "LOAN_EMI", "amount", loan.get("emi")));
         if (pan.endsWith("H")) {
             out.add(Map.of("party", "QUICKRUPEE FINANCE", "category", "LOAN_EMI", "amount", 6200));

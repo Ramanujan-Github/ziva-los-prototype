@@ -83,4 +83,20 @@ class ObligationsIntegrationTest extends ApiTestSupport {
         view(id, "customer-360", "OPS").andExpect(jsonPath("$.suggestion").value("INCOMPLETE"));
         mvc.perform(get("/applications/{id}/customer-360", id).with(as("VARTH", "CREDIT"))).andExpect(status().isNotFound());
     }
+
+    @Test
+    void riskCategory_comesFromTheRepaymentRecord_withReasons() throws Exception {
+        int bad = atCam("RSKPK1234D");
+        runIntegration(bad, "NIVARA", "CREDIT", "LOAN_RECORDS").andExpect(status().isOk());
+        view(bad, "customer-360", "CREDIT").andExpect(jsonPath("$.risk.category").value("HIGH"))
+                .andExpect(jsonPath("$.risk.existingCustomer").value(false))
+                .andExpect(jsonPath("$.risk.reasons[*].text", hasItem(containsString("NPA"))))
+                .andExpect(jsonPath("$.toRefer", hasItem(containsString("High risk"))));
+
+        int good = atCam("RSKPK1234E");
+        view(good, "customer-360", "CREDIT").andExpect(jsonPath("$.risk.category").value("INCOMPLETE"));
+        runIntegration(good, "NIVARA", "CREDIT", "LOAN_RECORDS").andExpect(status().isOk());
+        view(good, "customer-360", "CREDIT").andExpect(jsonPath("$.risk.category").value("LOW"))
+                .andExpect(jsonPath("$.risk.existingCustomer").value(true));
+    }
 }

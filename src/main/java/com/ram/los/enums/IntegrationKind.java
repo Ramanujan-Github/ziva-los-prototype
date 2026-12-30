@@ -5,7 +5,8 @@ public enum IntegrationKind {
     PAN_VERIFY("PAN verification", "pan"),
     BUREAU_PULL("Credit bureau (CIBIL) pull", "bureau"),
     PENNY_DROP("Bank account check (penny drop)", "pennyDrop"),
-    ACCOUNT_AGGREGATOR("Bank statements (Account Aggregator)", "aa");
+    ACCOUNT_AGGREGATOR("Bank statements (Account Aggregator)", "aa"),
+    LOAN_RECORDS("Own loan records (LMS)", "lms");
 
     private final String title;
     private final String source;

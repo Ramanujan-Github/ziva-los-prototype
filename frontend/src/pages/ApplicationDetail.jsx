@@ -5,6 +5,7 @@ import { api, errMsg, fmtDateTime, inr, label, openDocument, pct } from "../api"
 import FormPanel from "../components/FormPanel";
 import TrackPanel from "../components/TrackPanel";
 import IntegrationsPanel from "../components/IntegrationsPanel";
+import { RiskBadge } from "../components/RiskCard";
 import ObligationsPanel from "../components/ObligationsPanel";
 
 const DOC_BADGE = { MISSING: "pending", VERIFIED: "cleared", REJECTED: "failed" };
@@ -41,6 +42,7 @@ export default function ApplicationDetail() {
   const [credit, setCredit] = useState(null);
   const [nextStep, setNextStep] = useState(null);
   const [obligations, setObligations] = useState(null);
+  const [risk, setRisk] = useState(null);
   const [err, setErr] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,6 +52,7 @@ export default function ApplicationDetail() {
 
   const role = session.role;
   const canSeeCredit = (config?.creditVisibleTo ?? DEFAULT_CREDIT_ROLES).includes(role);
+  const ratesRisk = canSeeCredit && Boolean(config?.riskCheck);
   const checksObligations = canSeeCredit && Boolean(config?.obligationsCheck);
 
   const load = useCallback(async () => {
@@ -71,12 +74,13 @@ export default function ApplicationDetail() {
       setIntegrations(i);
       setNextStep(n);
       setCredit(canSeeCredit ? await api.credit(id).catch(() => null) : null);
+      setRisk(ratesRisk ? (await api.customer360(id)).risk : null);
       setObligations(checksObligations ? await api.obligations(id) : null);
     } catch (e) {
       if (e?.response?.status === 404) setNotFound(true);
       else setErr(errMsg(e));
     }
-  }, [id, canSeeCredit, checksObligations]);
+  }, [id, canSeeCredit, checksObligations, ratesRisk]);
 
   useEffect(() => {
     load();
@@ -149,6 +153,7 @@ export default function ApplicationDetail() {
         <Link to="/" className="button ghost">← Queue</Link>
         <h2>#{app.id} · {app.applicantName}</h2>
         <span className={`badge ${app.status.toLowerCase()}`}>{app.status}</span>
+        {risk && <RiskBadge category={risk.category} />}
         {canSeeCredit && <Link to={`/applications/${app.id}/customer`} className="button ghost">Customer 360°</Link>}
       </div>
 

@@ -33,6 +33,8 @@ los:
         - { kind: BUREAU_PULL, provider: mock, from-stage: APPLICATION, role: SALES, required-by: APPLICATION }
         - { kind: PENNY_DROP, provider: mock, from-stage: APPLICATION, role: SALES, auto-run: true }
         - { kind: ACCOUNT_AGGREGATOR, provider: mock, from-stage: CAM, role: CREDIT, required-by: CAM }
+        # our own past and current loans to this PAN, for the risk category
+        - { kind: LOAN_RECORDS, provider: mock, from-stage: APPLICATION, role: CREDIT, auto-run: true }
       # lead entry can fetch the customer's details from CKYC; leave this out for manual entry only
       ckyc: { provider: mock }
       # quick start: PAN, mobile and loan amount, the rest fetched. Identity sources are tried in this order
@@ -40,6 +42,9 @@ los:
       # compares what the customer declared with the credit report and the bank statements.
       # Payments that aren't on the report must be explained before the CAM is submitted
       obligations-check: { stage: CAM, card-due-percent: 5 }
+      # risk category from the repayment record. An NPA, write-off, legal case or seizure is always high.
+      # These cut-offs are placeholders until Nivara's credit team sets them
+      risk-check: { high-dpd: 90, high-months: 24, medium-dpd: 30, medium-months: 12, good-score: 700, medium-bounces: 2 }
       # R7: every send-back needs one of these categories. Keywords sort old free-text remarks.
       send-back-reasons:
         - { code: DOCUMENT_MISSING, label: "Document missing", keywords: [missing, not uploaded, not submitted, pending document] }

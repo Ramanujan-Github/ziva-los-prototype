@@ -1,7 +1,10 @@
 package com.ram.los.integration.mock;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -36,6 +39,18 @@ abstract class MockProvider implements IntegrationProvider {
     /** A stable number from a text, for repeatable fake data. */
     protected static int seed(String text) {
         return Math.abs(text.hashCode() % 1_000_000);
+    }
+
+    /** Days late per month, latest first: the given months, then on time. */
+    protected static List<Integer> months(int count, Integer... latest) {
+        List<Integer> out = new ArrayList<>(List.of(latest));
+        while (out.size() < count) out.add(0);
+        return out;
+    }
+
+    /** 24 months without a payment. */
+    protected static List<Integer> neverPaid() {
+        return Collections.nCopies(24, 180);
     }
 
     /** How alike two names are, 0-100, by the words they share ("RAVI KUMAR" vs "Ravi Kumar" = 100). */

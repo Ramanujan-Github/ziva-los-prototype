@@ -107,6 +107,10 @@ Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts
 | To show | Use |
 |---|---|
 | CKYC fetch | any PAN, e.g. `ABCPK1234F`; the OTP is `123456` |
+| High risk: an NPA and a written-off card with a legal case | a PAN ending in `D`, e.g. `ABCPK1234D` |
+| High risk: our own earlier loan went bad and the property was seized | a PAN ending in `S`, e.g. `ABCPK1234S` |
+| Medium risk: existing customer, late once, an old card settled | a PAN ending in `M`, e.g. `ABCPK1234M` |
+| Low risk: existing customer who repaid on time | a PAN ending in `E`, e.g. `ABCPK1234E` |
 | A loan the customer hides, plus a harmless payment | a PAN ending in `H`, e.g. `ABCPK1234H` |
 | No DigiLocker account | a mobile ending in `1111` |
 | PAN not linked to Aadhaar | a PAN ending in `Y` |
@@ -194,6 +198,8 @@ Invalid clients.yml:
 
 **Optional: obligations check.** `obligations-check: { stage: CAM, card-due-percent: 5 }` compares the EMIs the customer declared with the credit report and the bank statements. A regular payment that isn't on the report must be explained before that stage is completed. Loans on the report count unless an officer excludes them with a reason. A card reported without an EMI counts as that percentage of its balance.
 
+**Optional: risk category.** `risk-check: { high-dpd: 90, high-months: 24, medium-dpd: 30, medium-months: 12, good-score: 700, medium-bounces: 2 }` sorts the customer into high, medium or low risk from the credit report, the bank statements and our own loan records (`LOAN_RECORDS`). An NPA, write-off, legal case, wilful default or seizure is always high. Someone who never borrowed is "no credit history", not high risk. High risk suggests a senior review; it never rejects a file.
+
 **What needs code:** a new kind of rule field (only `cibilScore`, `employmentType`, `loanAmount` and `income` are supported today, see `RuleEngine.SUPPORTED_FIELDS`) or a new kind of workflow behaviour.
 
 ---
@@ -210,7 +216,7 @@ All endpoints except login and docs need `Authorization: Bearer <token>`. Full i
 | GET | `/applications` | any | Your client's applications |
 | GET | `/applications/{id}/obligations` | credit-visible roles | Declared, reported and paid EMIs compared |
 | POST | `/applications/{id}/obligations/decisions` | CREDIT | Count a payment or not, with the explanation |
-| GET | `/applications/{id}/customer-360` | credit-visible roles | Everything known about the customer, with a suggested next step |
+| GET | `/applications/{id}/customer-360` | credit-visible roles | Everything known about the customer: risk category with reasons, and a suggested next step |
 | GET | `/applications/{id}/next` | any | What the file is waiting for |
 | POST | `/intake` | SALES | Quick start from PAN, mobile and loan amount; `/intake/{id}/...` runs each step |
 | POST | `/ckyc/search` | SALES | Look a customer up in CKYC by PAN or CKYC number (masked result) |

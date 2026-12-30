@@ -128,6 +128,17 @@ public class ConfigValidator implements InitializingBean {
                 errors.add(p + "obligations-check: needs the BUREAU_PULL and ACCOUNT_AGGREGATOR integrations");
         }
 
+        if (c.riskCheck() != null) {
+            var r = c.riskCheck();
+            if (r.mediumDpd() < 1 || r.highDpd() <= r.mediumDpd())
+                errors.add(p + "risk-check: high-dpd must be more than medium-dpd, and both positive");
+            if (r.mediumMonths() < 1 || r.highMonths() < 1 || r.mediumBounces() < 1)
+                errors.add(p + "risk-check: months and medium-bounces must be positive");
+            if (r.goodScore() < 300 || r.goodScore() > 900) errors.add(p + "risk-check: good-score must be 300 to 900");
+            if (!integrations.offers(c, IntegrationKind.BUREAU_PULL) || !integrations.offers(c, IntegrationKind.ACCOUNT_AGGREGATOR))
+                errors.add(p + "risk-check: needs the BUREAU_PULL and ACCOUNT_AGGREGATOR integrations");
+        }
+
         // R3: time limits
         if (c.trackSlaDays() != null && c.trackSlaDays() <= 0) errors.add(p + "track-sla-days must be positive");
         if (c.trackFlows() != null)
