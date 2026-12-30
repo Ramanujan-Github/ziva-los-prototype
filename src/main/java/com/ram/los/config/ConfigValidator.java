@@ -119,6 +119,14 @@ public class ConfigValidator implements InitializingBean {
         if (c.ckyc() != null && !ckyc.hasProvider(c.ckyc().provider()))
             errors.add(p + "ckyc: no provider called '" + c.ckyc().provider() + "'");
         validateQuickStart(p, c, errors);
+        if (c.obligationsCheck() != null) {
+            if (c.stages().stream().noneMatch(s -> s.name().equals(c.obligationsCheck().stage())))
+                errors.add(p + "obligations-check: unknown stage '" + c.obligationsCheck().stage() + "'");
+            if (c.obligationsCheck().cardDuePercent() < 1 || c.obligationsCheck().cardDuePercent() > 100)
+                errors.add(p + "obligations-check: card-due-percent must be 1 to 100");
+            if (!integrations.offers(c, IntegrationKind.BUREAU_PULL) || !integrations.offers(c, IntegrationKind.ACCOUNT_AGGREGATOR))
+                errors.add(p + "obligations-check: needs the BUREAU_PULL and ACCOUNT_AGGREGATOR integrations");
+        }
 
         // R3: time limits
         if (c.trackSlaDays() != null && c.trackSlaDays() <= 0) errors.add(p + "track-sla-days must be positive");
@@ -369,6 +377,7 @@ public class ConfigValidator implements InitializingBean {
         String field = expr.substring(dot + 1);
         if (source.equals("app")) return FormEngine.BINDABLE.contains(field);
         if (source.equals("calc")) return FormEngine.CALC_FIELDS.contains(field);
+        if (source.equals("obligations")) return true;                  // obligations check
         if (source.equals("kyc")) return true;                          // identity details
         if (IntegrationKind.bySource(source) != null) return true;     // integration result fields
         return formKeys.contains(source);

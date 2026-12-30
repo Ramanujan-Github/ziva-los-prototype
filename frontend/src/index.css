@@ -189,3 +189,32 @@ div.eligibility small { display: block; margin-top: 4px; opacity: .85; }
 /* what the file is waiting for */
 .next { margin-bottom: 16px; font-size: 14px; }
 .next p { margin: 0 0 4px; }
+/* obligations check */
+.obligations .totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+@media (max-width: 700px) { .obligations .totals { grid-template-columns: 1fr 1fr; } }
+.obligations .totals div { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; }
+.obligations .totals span { display: block; font-size: 12px; color: #6b7280; }
+.obligations .totals b { font-size: 18px; }
+.obligations .totals .flag { background: #fef2f2; border-color: #fca5a5; }
+.obligations .totals .flag b { color: #991b1b; }
+.obligations .scroll { overflow-x: auto; }
+.obligations tr.question { background: #fffbeb; }
+.obligations tr.note td { padding-top: 0; border-top: 0; }
+.decide { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; }
+.decide input { flex: 1 1 260px; }
+/* customer 360 */
+.c360 .eligibility { margin-bottom: 16px; }
+.c360 .eligibility b { font-size: 17px; }
+.c360 .eligibility p { margin: 4px 0 8px; }
+.c360 .eligibility span { font-weight: 600; font-size: 13px; }
+.c360 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .c360 .tiles { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .c360 .tiles { grid-template-columns: 1fr; } }
+.c360 .card { margin: 0; height: 100%; }
+.c360 dl { display: block; }
+.c360 .fact { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-top: 1px solid #eef0f3; }
+.c360 .fact:first-child { border-top: 0; }
+.c360 .fact dd { text-align: right; font-weight: 500; }
+.c360 .fact dd small { display: block; font-weight: 400; }
+.c360 .fact.flag dd { color: #991b1b; }
+.c360 .mark { display: inline-block; width: 16px; height: 16px; line-height: 16px; margin-right: 6px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }

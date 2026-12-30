@@ -56,6 +56,7 @@ public class FormService {
     private final CreditCalc creditCalc;
     private final IntegrationService integrations;
     private final KycPrefill kyc;
+    private final ObligationService obligations;
 
     /** Dedupe: other applications whose lead form has the same PAN. */
     private static final String DEDUPE_FORM = "lead";
@@ -108,6 +109,7 @@ public class FormService {
         engine.refreshReadonly(def, clean, app, sources);
 
         if (submit) {
+            obligations.checkBeforeLeaving(app, stage.name());
             Map<String, String> errors = engine.validate(def, clean, app);
             if (!errors.isEmpty()) throw new FormValidationException(errors);
             checkApprovalLimit(cfg, stage, clean, user);
@@ -252,6 +254,9 @@ public class FormService {
 
         // the customer's identity details, and where they came from
         if (cfg.ckyc() != null || cfg.quickStart() != null) out.put("kyc", kyc.forApplication(app.getId()));
+
+        // declared, reported and paid EMIs, compared
+        if (cfg.obligationsCheck() != null) out.put("obligations", obligations.prefillFor(app));
 
         Map<String, Object> calc = calc(app, cfg, out.get(DEDUPE_FORM));
         out.put("calc", calc);

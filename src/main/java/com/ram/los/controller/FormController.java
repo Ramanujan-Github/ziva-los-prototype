@@ -5,6 +5,7 @@ import com.ram.los.dto.SaveFormRequest;
 import com.ram.los.security.CurrentUser;
 import com.ram.los.service.AutopilotService;
 import com.ram.los.service.FormService;
+import com.ram.los.service.ObligationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -18,6 +19,7 @@ public class FormController {
 
     private final FormService forms;
     private final AutopilotService autopilot;
+    private final ObligationService obligations;
 
     @GetMapping("/applications/{id}/forms")
     public List<FormView> list(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
@@ -29,7 +31,10 @@ public class FormController {
                          @PathVariable String key, @RequestBody SaveFormRequest req) {
         CurrentUser user = CurrentUser.from(jwt);
         FormView saved = forms.save(id, key, req.data(), req.submit(), user);
-        if (req.submit()) autopilot.run(id, user);
+        if (req.submit()) {
+            obligations.refresh(id, user);
+            autopilot.run(id, user);
+        }
         return saved;
     }
 }

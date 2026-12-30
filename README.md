@@ -107,6 +107,7 @@ Open the [live demo](https://ziva-los-prototype-1.vercel.app). All demo accounts
 | To show | Use |
 |---|---|
 | CKYC fetch | any PAN, e.g. `ABCPK1234F`; the OTP is `123456` |
+| A loan the customer hides, plus a harmless payment | a PAN ending in `H`, e.g. `ABCPK1234H` |
 | No DigiLocker account | a mobile ending in `1111` |
 | PAN not linked to Aadhaar | a PAN ending in `Y` |
 | CKYC record not found / service down | PAN ending in `N` / `X`, e.g. `ABCPK1234N` |
@@ -191,6 +192,8 @@ Invalid clients.yml:
 
 **Optional: autopilot.** Put `auto-move: true` on a stage and the file leaves it as soon as its form, checks and documents are complete; `auto-run: true` on an integration runs it when the form is submitted. Approval and the last two stages can't be automatic, and neither can checks that need the customer's consent: the app refuses to start with such a config. After a send-back, each form must be submitted again before the autopilot trusts it. `LOS_AUTOPILOT_ENABLED=false` turns it off everywhere.
 
+**Optional: obligations check.** `obligations-check: { stage: CAM, card-due-percent: 5 }` compares the EMIs the customer declared with the credit report and the bank statements. A regular payment that isn't on the report must be explained before that stage is completed. Loans on the report count unless an officer excludes them with a reason. A card reported without an EMI counts as that percentage of its balance.
+
 **What needs code:** a new kind of rule field (only `cibilScore`, `employmentType`, `loanAmount` and `income` are supported today, see `RuleEngine.SUPPORTED_FIELDS`) or a new kind of workflow behaviour.
 
 ---
@@ -205,6 +208,9 @@ All endpoints except login and docs need `Authorization: Bearer <token>`. Full i
 | GET | `/auth/me` | any | Current user |
 | GET | `/clients/me` | any | Your client's workflow config |
 | GET | `/applications` | any | Your client's applications |
+| GET | `/applications/{id}/obligations` | credit-visible roles | Declared, reported and paid EMIs compared |
+| POST | `/applications/{id}/obligations/decisions` | CREDIT | Count a payment or not, with the explanation |
+| GET | `/applications/{id}/customer-360` | credit-visible roles | Everything known about the customer, with a suggested next step |
 | GET | `/applications/{id}/next` | any | What the file is waiting for |
 | POST | `/intake` | SALES | Quick start from PAN, mobile and loan amount; `/intake/{id}/...` runs each step |
 | POST | `/ckyc/search` | SALES | Look a customer up in CKYC by PAN or CKYC number (masked result) |

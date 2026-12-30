@@ -20,6 +20,7 @@ public record IntakeCreateRequest(
         @NotNull EmploymentType employmentType,
         @NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal income,
         @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal existingEmi,
+        @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal declaredEmi,   // asked before the report is fetched
         @NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal propertyValue,
         @NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal loanAmount,
         @NotNull @Min(6) @Max(360) Integer tenureMonths,

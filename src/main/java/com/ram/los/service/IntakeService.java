@@ -291,6 +291,9 @@ public class IntakeService {
                 if (rules.matches(draft, r.field(), r.op(), r.value())) reasons.add(inWords(r) + ", so an extra check is needed");
         if (!check(in.getPanResult()).passed()) reasons.add("The PAN is in a different name");
         if (in.getIdentitySource() == IdentitySource.MANUAL) reasons.add("Identity details were typed by hand");
+        if (ObligationService.lines(response(in.getBureauResult()), response(in.getBankResult()), cfg).stream()
+                .anyMatch(l -> l.seen() == ObligationMatcher.Seen.BANK_ONLY))
+            reasons.add("Regular payments in the bank statements are not on the credit report. Ask the customer about them");
         return new EligibilityView(reasons.isEmpty() ? Result.LIKELY : Result.NEEDS_REVIEW, reasons);
     }
 
@@ -340,9 +343,13 @@ public class IntakeService {
             in.setIdentityData(engine.write(identity));
         }
 
+        // a figure above the report can only have come from the customer
+        BigDecimal reportedEmi = bureau == null ? BigDecimal.ZERO : FormEngine.toNumber(bureau.get("totalEmi"));
+        BigDecimal declared = req.existingEmi().compareTo(reportedEmi) > 0 ? req.existingEmi() : req.declaredEmi();
+
         Application app = workflow.createVerified(new CreateApplicationRequest(
                 identity.get("fullName").toString(), req.employmentType(), req.income(), req.existingEmi(),
-                req.propertyValue(), req.loanAmount(), req.tenureMonths(), score, null), auditNote(in, moved), user);
+                req.propertyValue(), req.loanAmount(), req.tenureMonths(), score, null), declared, auditNote(in, moved), user);
         in.setApplicationId(app.getId());
         repo.save(in);
 

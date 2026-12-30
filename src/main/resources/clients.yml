@@ -37,6 +37,9 @@ los:
       ckyc: { provider: mock }
       # quick start: PAN, mobile and loan amount, the rest fetched. Identity sources are tried in this order
       quick-start: { provider: mock, identity-sources: [CKYC, DIGILOCKER, AADHAAR_QR, MANUAL] }
+      # compares what the customer declared with the credit report and the bank statements.
+      # Payments that aren't on the report must be explained before the CAM is submitted
+      obligations-check: { stage: CAM, card-due-percent: 5 }
       # R7: every send-back needs one of these categories. Keywords sort old free-text remarks.
       send-back-reasons:
         - { code: DOCUMENT_MISSING, label: "Document missing", keywords: [missing, not uploaded, not submitted, pending document] }
@@ -262,15 +265,13 @@ los:
                 - { key: coApplicantIncome, label: "Co-applicant income considered (₹)", type: MONEY, min: 0 }
                 - { key: otherIncome, label: "Other income considered (₹)", type: MONEY, min: 0 }
                 - { key: householdExpenses, label: "Household expenses (₹/month)", type: MONEY, required: true, min: 0 }
-            - key: obligations
-              title: "Existing obligations"
-              repeat: true
-              maxItems: 10
+            - title: "Existing obligations (from the obligations check)"
               fields:
-                - { key: lender, label: "Lender", type: TEXT, required: true }
-                - { key: loanType, label: "Type", type: SELECT, required: true, options: [HOME_LOAN, PERSONAL_LOAN, VEHICLE_LOAN, CREDIT_CARD, OTHER] }
-                - { key: emi, label: "EMI (₹)", type: MONEY, required: true, min: 0 }
-                - { key: toBeClosed, label: "To be closed before disbursal", type: BOOLEAN }
+                - { key: obligationsDeclared, label: "Declared by the customer (₹/month)", type: MONEY, readonly: true, prefill: obligations.declared }
+                - { key: obligationsReport, label: "On the credit report (₹/month)", type: MONEY, readonly: true, prefill: obligations.onReport }
+                - { key: obligationsBank, label: "Paid from the bank account (₹/month)", type: MONEY, readonly: true, prefill: obligations.inBank }
+                - { key: obligationsCounted, label: "Counted for FOIR (₹/month)", type: MONEY, readonly: true, prefill: obligations.counted }
+                - { key: obligationsSummary, label: "Details", type: TEXT, readonly: true, prefill: obligations.summary }
             - title: "Insurance and charges"
               fields:
                 - { key: insuranceOpted, label: "Insurance opted", type: BOOLEAN }

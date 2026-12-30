@@ -2,7 +2,9 @@ package com.ram.los.integration.mock;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Component;
@@ -19,6 +21,19 @@ import com.ram.los.integration.IntegrationResult;
  */
 @Component
 class MockAccountAggregator extends MockProvider {
+
+    /** Payments that leave every month. Demo: a PAN ending in H also pays someone the report doesn't show. */
+    private static List<Map<String, Object>> regularDebits(String pan) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> loan : MockBureauPull.accounts(pan))
+            if (loan.get("emi") != null)
+                out.add(Map.of("party", loan.get("lender").toString().toUpperCase(), "category", "LOAN_EMI", "amount", loan.get("emi")));
+        if (pan.endsWith("H")) {
+            out.add(Map.of("party", "QUICKRUPEE FINANCE", "category", "LOAN_EMI", "amount", 6200));
+            out.add(Map.of("party", "K RAMESH", "category", "TRANSFER", "amount", 5000));
+        }
+        return out;
+    }
 
     @Override
     public IntegrationKind kind() {
@@ -47,6 +62,7 @@ class MockAccountAggregator extends MockProvider {
         response.put("avgBalance", income.multiply(BigDecimal.valueOf(0.6)).setScale(0, RoundingMode.HALF_UP));
         response.put("salaryCredits", salaried || !declared ? "DETECTED" : "NOT_APPLICABLE");
         response.put("emiBounces", bounces);
+        response.put("regularDebits", regularDebits(pan));
 
         String summary = "6 months analysed: average credits ₹" + avgCredit.toPlainString()
                 + "/month" + (declared ? " vs declared ₹" + income.toPlainString() : "") + ", " + bounces + " EMI bounce(s)";

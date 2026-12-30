@@ -38,7 +38,10 @@ public class Application {
     private BigDecimal income;
 
     @Column(precision = 15, scale = 2)
-    private BigDecimal existingEmi;
+    private BigDecimal existingEmi;          // used for FOIR
+
+    @Column(precision = 15, scale = 2)
+    private BigDecimal declaredEmi;          // what the customer said; null if never asked
 
     @Column(precision = 15, scale = 2)
     private BigDecimal propertyValue;

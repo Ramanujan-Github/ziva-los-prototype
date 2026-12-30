@@ -42,6 +42,10 @@ export const api = {
   ckycDownload: (id, otp) => data(http.post(`/ckyc/${id}/download`, { otp })),
   next: (id) => data(http.get(`/applications/${id}/next`)),
 
+  obligations: (id) => data(http.get(`/applications/${id}/obligations`)),
+  decideObligation: (id, body) => data(http.post(`/applications/${id}/obligations/decisions`, body)),
+  customer360: (id) => data(http.get(`/applications/${id}/customer-360`)),
+
   // quick start
   intakeStart: (body) => data(http.post("/intake", body)),
   intakeCkycOtp: (id) => data(http.post(`/intake/${id}/ckyc/otp`, { consent: true })),

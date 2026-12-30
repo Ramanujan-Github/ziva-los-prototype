@@ -26,6 +26,18 @@ class MockBureauPull extends MockProvider {
             Map.of("lender", "Bajaj Finance", "type", "CONSUMER_LOAN", "emi", 2300, "outstanding", 18000),
             Map.of("lender", "SBI Card", "type", "CREDIT_CARD", "emi", 4000, "outstanding", 56000));
 
+    /** The loans reported for a PAN. The bank statement mock uses them too, so the two agree. */
+    static List<Map<String, Object>> accounts(String pan) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (int i = 0; i < seed(pan) % 3; i++) out.add(new LinkedHashMap<>(LOANS.get(i)));
+        if (pan.endsWith("H")) {                                    // a card reported without an EMI
+            Map<String, Object> card = new LinkedHashMap<>(LOANS.get(2));
+            card.put("emi", null);
+            out.add(card);
+        }
+        return out;
+    }
+
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.BUREAU_PULL;
@@ -36,24 +48,20 @@ class MockBureauPull extends MockProvider {
         String pan = ctx.require("lead", "pan", "PAN in the Lead form");
         simulateLatency();
 
-        int seed = seed(pan);
         int digits = Integer.parseInt(pan.substring(5, 9));
-        int score = digits >= 300 && digits <= 900 ? digits : 700 + seed % 101;
+        int score = digits >= 300 && digits <= 900 ? digits : 700 + seed(pan) % 101;
 
-        List<Map<String, Object>> accounts = new ArrayList<>();
-        for (int i = 0; i < seed % 3; i++) {
-            Map<String, Object> loan = new LinkedHashMap<>(LOANS.get(i));
-            loan.put("dpd", score < 650 && i == 0 ? 30 : 0);       // days past due
-            accounts.add(loan);
-        }
-        int totalEmi = accounts.stream().mapToInt(a -> (Integer) a.get("emi")).sum();
+        List<Map<String, Object>> accounts = accounts(pan);
+        for (int i = 0; i < accounts.size(); i++) accounts.get(i).put("dpd", score < 650 && i == 0 ? 30 : 0);   // days past due
+        int totalEmi = accounts.stream().filter(a -> a.get("emi") != null).mapToInt(a -> (Integer) a.get("emi")).sum();
         String accountsText = accounts.isEmpty() ? "No active loans" : String.join("; ",
-                accounts.stream().map(a -> a.get("lender") + " " + a.get("type") + " ₹" + a.get("emi") + "/m"
+                accounts.stream().map(a -> a.get("lender") + " " + a.get("type")
+                        + (a.get("emi") == null ? " (no EMI reported)" : " ₹" + a.get("emi") + "/m")
                         + ((Integer) a.get("dpd") > 0 ? " (" + a.get("dpd") + " DPD)" : "")).toList());
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("score", score);
-        response.put("enquiriesLast6Months", seed % 5);
+        response.put("enquiriesLast6Months", seed(pan) % 5);
         response.put("activeAccounts", accounts.size());
         response.put("totalEmi", totalEmi);
         response.put("accountsSummary", accountsText);

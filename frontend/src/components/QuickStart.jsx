@@ -241,7 +241,20 @@ function FetchCard({ title, ask, button, result, onRun }) {
   );
 }
 
-function Finances({ intake, onDone, onNext }) {
+function Finances({ intake, declaredEmi, onDeclared, onDone, onNext }) {
+  const asked = declaredEmi !== "";
+  const [answer, setAnswer] = useState("");
+  if (!asked)
+    return (
+      <form className="card form" noValidate onSubmit={(e) => { e.preventDefault(); onDeclared(answer); }}>
+        <h3 className="wide">Ask the customer first</h3>
+        <Input text="Total EMIs they pay now (₹ / month, 0 if none)" type="number" min="0" value={answer} autoFocus
+               onChange={(e) => setAnswer(e.target.value)} />
+        <p className="wide muted small">Include every loan, card, and any loan from family. This is compared with the credit report and bank statements.</p>
+        <div className="actions"><button type="submit" disabled={answer === "" || Number(answer) < 0}>Continue</button></div>
+      </form>
+    );
+
   const both = (!intake.creditReportOffered || intake.creditReport) && (!intake.bankStatementsOffered || intake.bankStatements);
   return (
     <>
@@ -304,13 +317,13 @@ function Eligibility({ intakeId, figures }) {
 
 const Source = ({ text }) => <span className="badge">{text}</span>;
 
-function Review({ intake, onCreated }) {
+function Review({ intake, declaredEmi, onCreated }) {
   const credit = intake.creditReport?.response;
   const bank = intake.bankStatements?.response;
   const [f, setF] = useState({
     employmentType: "SALARIED",
     income: bank?.avgMonthlyCredit ?? "",
-    existingEmi: credit?.totalEmi ?? "",
+    existingEmi: Math.max(credit?.totalEmi ?? 0, Number(declaredEmi)),
     cibilScore: credit?.score ?? "",
     propertyValue: "",
     loanAmount: intake.loanAmount,
@@ -335,6 +348,7 @@ function Review({ intake, onCreated }) {
     e.preventDefault();
     run(() => api.intakeCreate(intake.id, {
       employmentType: f.employmentType, income: num(f.income), existingEmi: num(f.existingEmi),
+      declaredEmi: num(declaredEmi),
       cibilScore: num(f.cibilScore), propertyValue: num(f.propertyValue), loanAmount: num(f.loanAmount),
       tenureMonths: num(f.tenureMonths), addressIsCurrent, newAddress: addressIsCurrent ? null : f.newAddress,
     }));
@@ -407,9 +421,10 @@ export default function QuickStart({ onFullForm }) {
   const navigate = useNavigate();
   const [intake, setIntake] = useState(null);
   const [reviewing, setReviewing] = useState(false);
+  const [declaredEmi, setDeclaredEmi] = useState("");
 
   const phase = !intake ? 0 : !intake.identitySource ? 1 : !reviewing ? 2 : 3;
-  const restart = () => { setIntake(null); setReviewing(false); };
+  const restart = () => { setIntake(null); setReviewing(false); setDeclaredEmi(""); };
 
   return (
     <>
@@ -437,9 +452,9 @@ export default function QuickStart({ onFullForm }) {
         </>
       )}
       {phase === 1 && <Identity key={intake.currentStep} intake={intake} onDone={setIntake} />}
-      {phase === 2 && <Finances intake={intake} onNext={() => setReviewing(true)}
+      {phase === 2 && <Finances intake={intake} declaredEmi={declaredEmi} onDeclared={setDeclaredEmi} onNext={() => setReviewing(true)}
                                 onDone={setIntake} />}
-      {phase === 3 && <Review intake={intake} onCreated={(app) => navigate(`/applications/${app.id}`)} />}
+      {phase === 3 && <Review intake={intake} declaredEmi={declaredEmi} onCreated={(app) => navigate(`/applications/${app.id}`)} />}
     </>
   );
 }

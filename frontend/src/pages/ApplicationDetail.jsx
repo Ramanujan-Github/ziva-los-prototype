@@ -5,6 +5,7 @@ import { api, errMsg, fmtDateTime, inr, label, openDocument, pct } from "../api"
 import FormPanel from "../components/FormPanel";
 import TrackPanel from "../components/TrackPanel";
 import IntegrationsPanel from "../components/IntegrationsPanel";
+import ObligationsPanel from "../components/ObligationsPanel";
 
 const DOC_BADGE = { MISSING: "pending", VERIFIED: "cleared", REJECTED: "failed" };
 const FORM_BADGE = { SUBMITTED: "cleared", DRAFT: "", NOT_STARTED: "pending" };
@@ -39,6 +40,7 @@ export default function ApplicationDetail() {
   const [integrations, setIntegrations] = useState([]);
   const [credit, setCredit] = useState(null);
   const [nextStep, setNextStep] = useState(null);
+  const [obligations, setObligations] = useState(null);
   const [err, setErr] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,6 +50,7 @@ export default function ApplicationDetail() {
 
   const role = session.role;
   const canSeeCredit = (config?.creditVisibleTo ?? DEFAULT_CREDIT_ROLES).includes(role);
+  const checksObligations = canSeeCredit && Boolean(config?.obligationsCheck);
 
   const load = useCallback(async () => {
     try {
@@ -68,11 +71,12 @@ export default function ApplicationDetail() {
       setIntegrations(i);
       setNextStep(n);
       setCredit(canSeeCredit ? await api.credit(id).catch(() => null) : null);
+      setObligations(checksObligations ? await api.obligations(id) : null);
     } catch (e) {
       if (e?.response?.status === 404) setNotFound(true);
       else setErr(errMsg(e));
     }
-  }, [id, canSeeCredit]);
+  }, [id, canSeeCredit, checksObligations]);
 
   useEffect(() => {
     load();
@@ -145,6 +149,7 @@ export default function ApplicationDetail() {
         <Link to="/" className="button ghost">← Queue</Link>
         <h2>#{app.id} · {app.applicantName}</h2>
         <span className={`badge ${app.status.toLowerCase()}`}>{app.status}</span>
+        {canSeeCredit && <Link to={`/applications/${app.id}/customer`} className="button ghost">Customer 360°</Link>}
       </div>
 
       {/* Stage progress */}
@@ -302,6 +307,11 @@ export default function ApplicationDetail() {
           )}
         </div>
       </div>
+
+      {obligations && (
+        <ObligationsPanel view={obligations} busy={busy}
+                          onDecide={(body) => act(() => api.decideObligation(app.id, body))} />
+      )}
 
       {/* Integrations: PAN, bureau, penny drop, bank statements */}
       <IntegrationsPanel items={integrations} busy={busy}

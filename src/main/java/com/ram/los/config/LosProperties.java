@@ -34,7 +34,8 @@ public record LosProperties(Map<String, ClientConfig> clients) {
             List<ReasonCategory> sendBackReasons,
             Integer trackSlaDays,
             CkycConfig ckyc,
-            QuickStartConfig quickStart) {
+            QuickStartConfig quickStart,
+            ObligationsConfig obligationsCheck) {
 
         /** Days a track may stay open before it is overdue (R3): its own, else the client default. */
         public Integer slaFor(String trackType) {
@@ -78,6 +79,12 @@ public record LosProperties(Map<String, ClientConfig> clients) {
 
     /** Lead entry from CKYC. Without it, a client's leads are entered by hand only. */
     public record CkycConfig(String provider) {}
+
+    /**
+     * Compares declared, reported and paid obligations. Unexplained payments must be settled
+     * before 'stage' is completed. A card with no EMI on the report counts 'cardDuePercent' of its balance.
+     */
+    public record ObligationsConfig(String stage, int cardDuePercent) {}
 
     /**
      * Lead entry from PAN, mobile and loan amount. 'identitySources' are tried in this order,

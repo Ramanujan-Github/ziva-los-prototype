@@ -21,8 +21,10 @@ import com.ram.los.dto.IntakeQrRequest;
 import com.ram.los.dto.IntakeSkipRequest;
 import com.ram.los.dto.IntakeStartRequest;
 import com.ram.los.dto.IntakeView;
+import com.ram.los.entity.Application;
 import com.ram.los.security.CurrentUser;
 import com.ram.los.service.IntakeService;
+import com.ram.los.service.ObligationService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 public class IntakeController {
 
     private final IntakeService intake;
+    private final ObligationService obligations;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -102,6 +105,9 @@ public class IntakeController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApplicationResponse create(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                                       @Valid @RequestBody IntakeCreateRequest req) {
-        return ApplicationResponse.from(intake.create(id, req, CurrentUser.from(jwt)));
+        CurrentUser user = CurrentUser.from(jwt);
+        Application app = intake.create(id, req, user);
+        obligations.refresh(app.getId(), user);
+        return ApplicationResponse.from(app);
     }
 }

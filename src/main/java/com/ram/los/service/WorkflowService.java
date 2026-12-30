@@ -1,6 +1,7 @@
 package com.ram.los.service;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -46,6 +47,7 @@ public class WorkflowService {
     private final FormService formService;
     private final IntegrationService integrationService;
     private final CkycService ckycService;
+    private final ObligationService obligationService;
 
     // ================= commands =================
 
@@ -60,26 +62,28 @@ public class WorkflowService {
         String verifiedName = ckyc == null ? null : ckycService.fetchedName(ckyc);
 
         Application saved = save(req, verifiedName != null ? verifiedName : req.applicantName().trim(),
-                cfg.ckyc() == null ? null : ckycService.auditNote(ckyc), cfg, user);
+                cfg.ckyc() == null ? null : ckycService.auditNote(ckyc), req.existingEmi(), cfg, user);
         if (ckyc != null) ckycService.link(ckyc, saved.getId());
         return saved;
     }
 
-    /** Creates a lead whose details were already checked by the quick start. 'note' goes in the audit trail. */
+    /** Creates a lead whose details were already checked by the quick start. 'declaredEmi' is what the customer said, if asked. */
     @Transactional
-    public Application createVerified(CreateApplicationRequest req, String note, CurrentUser user) {
+    public Application createVerified(CreateApplicationRequest req, BigDecimal declaredEmi, String note, CurrentUser user) {
         if (user.role() != Role.SALES)
             throw new ForbiddenActionException("Only SALES can create applications");
-        return save(req, req.applicantName(), note, configFor(user.clientId()), user);
+        return save(req, req.applicantName(), note, declaredEmi, configFor(user.clientId()), user);
     }
 
-    private Application save(CreateApplicationRequest req, String name, String note, ClientConfig cfg, CurrentUser user) {
+    private Application save(CreateApplicationRequest req, String name, String note, BigDecimal declaredEmi,
+                             ClientConfig cfg, CurrentUser user) {
         Application app = new Application();
         app.setClientId(user.clientId());
         app.setApplicantName(name);
         app.setEmploymentType(req.employmentType());
         app.setIncome(req.income());
         app.setExistingEmi(req.existingEmi());
+        app.setDeclaredEmi(declaredEmi);
         app.setPropertyValue(req.propertyValue());
         app.setLoanAmount(req.loanAmount());
         app.setTenureMonths(req.tenureMonths());
@@ -116,6 +120,7 @@ public class WorkflowService {
         documentService.checkBeforeLeaving(app, from);
         formService.checkBeforeLeaving(app, from);
         integrationService.checkBeforeLeaving(app, from);
+        obligationService.checkBeforeLeaving(app, from);
 
         String next = stages.get(idx + 1).name();
         if (next.equals(cfg.gateStage())) checkTracksCleared(id);
@@ -210,6 +215,7 @@ public class WorkflowService {
         List<String> out = new ArrayList<>();
         collect(out, () -> formService.checkBeforeLeaving(app, stage));
         collect(out, () -> integrationService.checkBeforeLeaving(app, stage));
+        collect(out, () -> obligationService.checkBeforeLeaving(app, stage));
         collect(out, () -> documentService.checkBeforeLeaving(app, stage));
         if (cfg.stages().get(idx + 1).name().equals(cfg.gateStage())) collect(out, () -> checkTracksCleared(app.getId()));
         return out;
