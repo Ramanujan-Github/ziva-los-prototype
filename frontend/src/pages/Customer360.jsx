@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, errMsg, inr, label, pct } from "../api";
+import FixOptions from "../components/FixOptions";
 import RiskCard from "../components/RiskCard";
 
 const SUGGESTION = {
@@ -50,6 +51,9 @@ export default function Customer360() {
         {view.toRefer.length > 0 && <><span>Outside the usual limits</span><ul>{view.toRefer.map((r) => <li key={r}>{r}</li>)}</ul></>}
         <small>A suggestion from the figures below. The credit officer decides.</small>
       </div>
+
+      <FixOptions options={view.fixes} outside={view.outsideLimits} highRisk={view.risk?.category === "HIGH"}
+                  openQuestions={view.sections.some((s) => s.facts.some((f) => f.label === "Payments to explain" && f.value > 0))} />
 
       {view.risk && <RiskCard risk={view.risk} />}
 

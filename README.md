@@ -216,7 +216,7 @@ All endpoints except login and docs need `Authorization: Bearer <token>`. Full i
 | GET | `/applications` | any | Your client's applications |
 | GET | `/applications/{id}/obligations` | credit-visible roles | Declared, reported and paid EMIs compared |
 | POST | `/applications/{id}/obligations/decisions` | CREDIT | Count a payment or not, with the explanation |
-| GET | `/applications/{id}/customer-360` | credit-visible roles | Everything known about the customer: risk category with reasons, and a suggested next step |
+| GET | `/applications/{id}/customer-360` | credit-visible roles | Everything known about the customer: risk category with reasons, a suggested next step, and ways to bring FOIR and LTV within limits |
 | GET | `/applications/{id}/next` | any | What the file is waiting for |
 | POST | `/intake` | SALES | Quick start from PAN, mobile and loan amount; `/intake/{id}/...` runs each step |
 | POST | `/ckyc/search` | SALES | Look a customer up in CKYC by PAN or CKYC number (masked result) |

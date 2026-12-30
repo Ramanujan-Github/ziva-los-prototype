@@ -63,6 +63,7 @@ public class Customer360Service {
         Map<String, Object> report = results.get(IntegrationKind.BUREAU_PULL);
         Map<String, Object> bank = results.get(IntegrationKind.ACCOUNT_AGGREGATOR);
         ObligationsView due = obligations.assess(app);
+        CreditSummary credit = creditCalc.summarize(app, cfg);
 
         List<String> ask = new ArrayList<>();
         List<String> refer = new ArrayList<>();
@@ -72,7 +73,7 @@ public class Customer360Service {
                 obligations(due, ask),
                 property(app, cfg),
                 behaviour(app, report, bank, due, refer),
-                affordability(app, cfg, refer));
+                affordability(credit, cfg, refer));
         if (cfg.rules() != null)
             rules.fire(app, cfg.rules()).forEach((track, why) ->
                     refer.add(track.replace('_', ' ') + " check needed by the client's rules"));
@@ -89,7 +90,8 @@ public class Customer360Service {
         Suggestion s = !complete ? Suggestion.INCOMPLETE
                 : !ask.isEmpty() ? Suggestion.ASK_CUSTOMER
                 : !refer.isEmpty() ? Suggestion.REFER : Suggestion.PROCEED;
-        return new Customer360View(s, ask, refer, risk, sections);
+        return new Customer360View(s, ask, refer, risk, !credit.withinFoir() || !credit.withinLtv(),
+                AffordabilityAdvisor.options(app, due, cfg, creditCalc), sections);
     }
 
     /** A result fetched for another PAN (corrected since) says nothing about this customer. */
@@ -180,8 +182,7 @@ public class Customer360Service {
                 text("Loan enquiries (6 months)", report == null ? null : report.get("enquiriesLast6Months"), false, "Credit report")));
     }
 
-    private Section affordability(Application app, ClientConfig cfg, List<String> refer) {
-        CreditSummary c = creditCalc.summarize(app, cfg);
+    private Section affordability(CreditSummary c, ClientConfig cfg, List<String> refer) {
         if (!c.withinFoir()) refer.add("FOIR is above the limit");
         if (!c.withinLtv()) refer.add("LTV is above the limit");
         return new Section("Affordability", List.of(

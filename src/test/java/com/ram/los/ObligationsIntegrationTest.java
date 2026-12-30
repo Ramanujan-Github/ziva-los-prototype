@@ -61,6 +61,10 @@ class ObligationsIntegrationTest extends ApiTestSupport {
         decide(id, "QUICKRUPEE FINANCE", true, "App loan").andExpect(jsonPath("$.openQuestions").value(0));
         assertEquals(before + 6200, emi(id));
 
+        // the advice uses the figure that now includes the hidden loan
+        view(id, "customer-360", "CREDIT").andExpect(jsonPath("$.outsideLimits").value(true))
+                .andExpect(jsonPath("$.fixes[?(@.type=='REDUCE_LOAN')]").exists());
+
         completeOpenForm(id, "NIVARA", "CREDIT", Map.of());
         mvc.perform(post("/applications/{id}/move", id).with(as("NIVARA", "CREDIT")))
            .andExpect(jsonPath("$.currentStage").value("CREDIT_APPROVAL"));

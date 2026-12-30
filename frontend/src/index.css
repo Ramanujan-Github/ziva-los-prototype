@@ -219,6 +219,8 @@ div.eligibility small { display: block; margin-top: 4px; opacity: .85; }
 .c360 .fact.flag dd { color: #991b1b; }
 .c360 .mark { display: inline-block; width: 16px; height: 16px; line-height: 16px; margin-right: 6px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
 /* repayment risk */
+.c360 .card.fix { margin-bottom: 16px; height: auto; }
+.fix .scroll { overflow-x: auto; }
 .c360 .card.risk { margin-bottom: 16px; height: auto; }
 .risk h3 .badge { margin: 0 8px; vertical-align: middle; }
 .risk ul { margin: 0 0 12px; padding-left: 20px; }

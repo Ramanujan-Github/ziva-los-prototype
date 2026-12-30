@@ -4,7 +4,7 @@ import java.util.List;
 
 /** Everything known about a customer on one page, with a suggested next step. Credit still decides. */
 public record Customer360View(Suggestion suggestion, List<String> toResolve, List<String> toRefer,
-                              RiskView risk, List<Section> sections) {
+                              RiskView risk, boolean outsideLimits, List<FixOption> fixes, List<Section> sections) {
 
     public enum Suggestion { INCOMPLETE, ASK_CUSTOMER, REFER, PROCEED }
 
